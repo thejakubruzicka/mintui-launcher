@@ -25,6 +25,7 @@ import android.widget.*
 import java.io.File
 
 val PALETTES = listOf(
+    "UI 5 alpha" to (0xFF0B5C52.toInt() to 0xFF10A58A.toInt()),
     "Ještěd" to (0xFF54A0EC.toInt() to 0xFF1E7670.toInt()),
     "Mint Waves" to (0xFF7EB4F2.toInt() to 0xFF3FB8A0.toInt()),
     "Aurora" to (0xFF081428.toInt() to 0xFF16A085.toInt()),
@@ -118,6 +119,9 @@ class MainActivity : Activity() {
     private var extCount = 0
     private val rehide = Runnable { if (dockHidden) dock.fadeOut() }
     private lateinit var batView: BatteryView
+    private lateinit var island: LinearLayout
+    private lateinit var islandIcon: ImageView
+    private lateinit var islandText: TextView
     private lateinit var hudText: TextView
     private lateinit var hudBar: ProgressBar
     private lateinit var lock: FrameLayout
@@ -201,7 +205,7 @@ class MainActivity : Activity() {
         wpIndex = n
         val pal = PALETTES[if (n >= PALETTES.size) 0 else n]
         wave.c1 = pal.second.first; wave.c2 = pal.second.second
-        wave.img = when (n) { 0 -> loadWp(R.drawable.wp_j_day); 1 -> loadWp(if (Theme.dark) R.drawable.wp_dark else R.drawable.wp_light); 99 -> loadCustom(); else -> null }
+        wave.img = when (n) { 0 -> loadWp(R.drawable.wp_alpha); 1 -> loadWp(R.drawable.wp_j_day); 2 -> loadWp(if (Theme.dark) R.drawable.wp_dark else R.drawable.wp_light); 99 -> loadCustom(); else -> null }
         wave.dim = if (Theme.dark && Theme.dimWp) 0.32f else 0f
         wave.rebuildBlur(); wave.invalidate(); GlassHost.refresh()
         wpChip.text = "Wallpaper: " + pal.first
@@ -235,6 +239,13 @@ class MainActivity : Activity() {
         Theme.onSetup = { showSetup(this, rootLayout, prefs, suite) }
         wave.setOnClickListener { cc.fadeOut(); nc.fadeOut() }
         wpChip = chip("") { applyPalette((prefs.getInt("wp", 0) + 1) % PALETTES.size) }
+        // UI 5.0 put "UI 5 alpha" first in the wallpaper list, so shift saved choices to keep their pictures.
+        if (!prefs.getBoolean("wp_v5", false)) {
+            val oldChoice = prefs.getInt("wp", -1)
+            val ed = prefs.edit().putBoolean("wp_v5", true)
+            if (oldChoice in 0..98) ed.putInt("wp", oldChoice + 1)
+            ed.apply()
+        }
         applyPalette(prefs.getInt("wp", 0).let { if (it == 99) it else it.coerceIn(0, PALETTES.size - 1) })
         root.addView(wave)
 
@@ -264,16 +275,21 @@ class MainActivity : Activity() {
         menuTitle = label("", 13f, true)
         suite = Suite(this, winLayer, prefs, { applyPalette(it) }, { menuTitle.text = it })
 
-        // Status bar (iPadOS style)
-        val bar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(26), 0, dp(26), 0); background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x66000000, 0x00000000)) }
+        // Top bar, UI 5.0: glass pills. Date and time on the left, a Dynamic-Island-style pill in the middle, status on the right.
+        val bar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), 0, dp(14), 0) }
         battery = label("", 13f, true); batView = BatteryView(this)
-        val leftSide = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setOnClickListener { toggleNc() } }
-        leftSide.addView(clock("HH:mm", 13f).apply { typeface = Theme.bold }); leftSide.addView(clock("EEE d MMM", 13f).apply { setPadding(dp(12), 0, 0, 0) })
-        bar.addView(leftSide, LinearLayout.LayoutParams(0, -1, 1f))
-        val rightSide = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL or Gravity.END; setOnClickListener { toggleCc() } }
-        rightSide.addView(battery); rightSide.addView(batView, LinearLayout.LayoutParams(dp(28), dp(14)).apply { marginStart = dp(6) })
-        bar.addView(rightSide, LinearLayout.LayoutParams(0, -1, 1f))
-        root.addView(bar, FrameLayout.LayoutParams(-1, dp(28), Gravity.TOP))
+        val leftPill = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), dp(6), dp(14), dp(6)); glass(18, 0x66000000); setOnClickListener { toggleNc() } }
+        leftPill.addView(clock("HH:mm", 13f).apply { typeface = Theme.bold }); leftPill.addView(clock("EEE d MMM", 13f).apply { setPadding(dp(10), 0, 0, 0) })
+        val rightPill = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), dp(6), dp(14), dp(6)); glass(18, 0x66000000); setOnClickListener { toggleCc() } }
+        rightPill.addView(battery); rightPill.addView(batView, LinearLayout.LayoutParams(dp(28), dp(14)).apply { marginStart = dp(6) })
+        bar.addView(FrameLayout(this).apply { addView(leftPill, FrameLayout.LayoutParams(-2, -2, Gravity.START or Gravity.CENTER_VERTICAL)) }, LinearLayout.LayoutParams(0, -1, 1f))
+        island = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(6), dp(16), dp(6)); glass(18, 0xDD000000.toInt()); visibility = View.GONE; setOnClickListener { toggleNc() } }
+        islandIcon = ImageView(this).apply { setImageResource(R.drawable.logo_ui5) }
+        islandText = label("", 13f, true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; maxWidth = dp(300) }
+        island.addView(islandIcon, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(8) }); island.addView(islandText)
+        bar.addView(island, LinearLayout.LayoutParams(-2, -2))
+        bar.addView(FrameLayout(this).apply { addView(rightPill, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL)) }, LinearLayout.LayoutParams(0, -1, 1f))
+        root.addView(bar, FrameLayout.LayoutParams(-1, dp(40), Gravity.TOP).apply { topMargin = dp(8) })
 
         // Dock
         dock = LinearLayout(this).apply { gravity = Gravity.CENTER }
@@ -327,7 +343,7 @@ class MainActivity : Activity() {
         root.addView(View(this).apply { background = rounded(0xCCFFFFFF.toInt(), 3) }, FrameLayout.LayoutParams(dp(130), dp(5), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(8) })
         root.addView(pad)
         setContentView(root)
-        Notifs.listener = { t, m -> showBanner(t, m) }
+        Notifs.listener = { t, m -> showBanner(t, m); showIsland(t, m) }
         if (!prefs.getBoolean("setup", false)) showSetup(this, root, prefs, suite)
         spotIn = EditText(this).apply { hint = "Spotlight Search"; setHintTextColor(0x99FFFFFF.toInt()); setTextColor(Color.WHITE); textSize = 20f; isSingleLine = true; typeface = Theme.reg
             setPadding(dp(18), dp(14), dp(18), dp(14)); background = null; addTextChangedListener(watcher { runSpot(it) }) }
@@ -394,18 +410,18 @@ class MainActivity : Activity() {
 
     private fun savePins(p: List<String>) { prefs.edit().putString("pins", p.joinToString(",")).apply() }
 
-    // Phones are narrow: shrink dock icons so the built-in apps and every pinned app still fit on screen.
+    // Phones are narrow: shrink dock icons so the built-in apps and every pinned app still fit on one line.
     private fun dockIconSize(pinCount: Int): Int {
         val dm = resources.displayMetrics
         val widthDp = dm.widthPixels / dm.density
-        val tiles = 5 + pinCount                                                // Launchpad, Files, Web, Notes, Settings, then pins
+        val tiles = 5 + pinCount                                        // Launchpad, Files, Web, Notes, Settings, then pins
         val groups = if (pinCount > 0) 2 else 1
-        val overhead = 24f + groups * 20f + (if (pinCount > 0) 14f else 0f)   // screen margins, group padding, gap
-        val perTile = (widthDp - overhead) / tiles - 12f                        // tile padding
+        val overhead = 24f + groups * 20f + (if (pinCount > 0) 14f else 0f)   // screen margins, pill padding, divider
+        val perTile = (widthDp - overhead) / tiles - 12f                // tile padding
         return minOf(iconSize, maxOf(30, perTile.toInt()))
     }
 
-    // One floating glass group in the dock. Built-in apps and pinned apps sit in separate groups, like HarmonyOS.
+    // One floating glass pill. UI 5.0 puts the built-in apps and the pinned apps in one centred dock.
     private fun dockGroup() = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
         setPadding(dp(10), dp(8), dp(10), dp(8)); glass(26, 0x59FFFFFF)
@@ -416,39 +432,35 @@ class MainActivity : Activity() {
         dots.clear()
         val p = pins()
         val size = dockIconSize(p.size)
-        val sys = dockGroup()
-        sys.addView(tile(null, getDrawable(R.drawable.ic_launchpad), size, { goHome(); homeScroll.smoothScrollTo(0, 0) }, null))
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        row.addView(tile(null, getDrawable(R.drawable.ic_launchpad), size, { goHome(); homeScroll.smoothScrollTo(0, 0) }, null))
         val core = listOf("Files", "Web", "Notes", "Settings")
         for (n in suite.catalog.filter { it.first in core }) {
             val t = tile(null, getDrawable(n.second), size, { suite.launch(n.first) }, null)
             val dot = View(this).apply { background = rounded(0xCCFFFFFF.toInt(), 3); visibility = View.INVISIBLE }
             dots[n.first] = dot
-            sys.addView(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            row.addView(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
                 addView(t, LinearLayout.LayoutParams(-2, -2)); addView(dot, LinearLayout.LayoutParams(dp(5), dp(5)).apply { topMargin = dp(1) }) }, LinearLayout.LayoutParams(-2, -2))
         }
-        dock.addView(sys)
         updateDots()
-        if (p.isEmpty()) return
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val pinnedViews = ArrayList<View>()
         for (pkg in p) {
             val i = packageManager.getLaunchIntentForPackage(pkg) ?: continue
             val ic = try { IconStyle.render(this, pkg, packageManager.getApplicationIcon(pkg)) } catch (e: Exception) { continue }
-            row.addView(tile(null, ic, size, { go(i) }, { p.remove(pkg); savePins(p); refreshDock() }))
+            pinnedViews.add(tile(null, ic, size, { go(i) }, { p.remove(pkg); savePins(p); refreshDock() }))
         }
-        if (row.childCount == 0) return
-        // Width left for pinned apps: screen margins, the built-in group, the gap and the pinned group's padding.
-        val dm = resources.displayMetrics
-        val roomDp = maxOf(60f, dm.widthPixels / dm.density - 24f - (5 * (size + 12f) + 20f) - 14f - 20f)
-        if (row.childCount * (size + 12f) <= roomDp) {
-            val pinned = dockGroup(); pinned.addView(row)
-            dock.addView(pinned, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(14) })
-        } else {
-            // Too many pinned apps for this screen: the group scrolls sideways instead of running off the edge.
-            val scroll = HorizontalScrollView(this).apply {
-                isHorizontalScrollBarEnabled = false; setPadding(dp(10), dp(8), dp(10), dp(8)); glass(26, 0x59FFFFFF); addView(row)
-            }
-            dock.addView(scroll, LinearLayout.LayoutParams(dp(roomDp.toInt() + 20), -2).apply { marginStart = dp(14) })
+        if (pinnedViews.isNotEmpty()) {
+            row.addView(View(this).apply { setBackgroundColor(0x55FFFFFF) }, LinearLayout.LayoutParams(dp(1), dp(36)).apply { setMargins(dp(8), 0, dp(8), 0) })
+            for (v in pinnedViews) row.addView(v)
         }
+        val pill = dockGroup()
+        val availDp = (resources.displayMetrics.widthPixels / resources.displayMetrics.density - 44f).toInt()   // screen margins and pill padding
+        val needDp = (5 + pinnedViews.size) * (size + 12) + (if (pinnedViews.isNotEmpty()) 17 else 0)
+        if (needDp <= availDp) pill.addView(row) else {
+            // Still too wide at the smallest icon size: the row scrolls sideways inside the pill.
+            pill.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(row) }, LinearLayout.LayoutParams(dp(availDp), -2))
+        }
+        dock.addView(pill)
     }
 
     private fun appMenu(ri: ResolveInfo) {
@@ -477,6 +489,16 @@ class MainActivity : Activity() {
     }
 
     private val hideBanner = Runnable { banner.fadeOut() }
+    // Dynamic-Island-style pill: shows a new notification for a few seconds, then folds away.
+    private val islandHide = Runnable { island.animate().alpha(0f).setDuration(250).withEndAction { island.visibility = View.GONE; island.alpha = 1f }.start() }
+    private fun showIsland(t: String, m: String) {
+        islandText.text = if (m.isBlank()) t else "$t  ·  $m"
+        island.removeCallbacks(islandHide)
+        island.visibility = View.VISIBLE; island.alpha = 0f
+        island.animate().alpha(1f).setDuration(200).start()
+        island.postDelayed(islandHide, 4500)
+    }
+
     private fun showBanner(t: String, m: String) {
         banner.removeAllViews()
         banner.addView(label(t, 13f, true)); banner.addView(label(m, 12f).apply { alpha = 0.85f })

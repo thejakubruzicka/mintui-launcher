@@ -52,9 +52,9 @@ fun Context.softwareUpdatePage(rerender: () -> Unit): View {
     val accent = Theme.accent
     val dim = 0x99888888.toInt()
 
-    // Header: the logo and a big version number, like MIUI's "14"
-    col.addView(ImageView(this).apply { setImageResource(R.drawable.ic_launcher) }, LinearLayout.LayoutParams(dpi(92), dpi(92)).apply { topMargin = dpi(8) })
-    col.addView(tv("mintUI", 26f, Theme.fg).apply { typeface = Theme.bold; gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dpi(8) })
+    // Header: the UI 5 logo for system updates, the wordmark, then the big version number
+    col.addView(ImageView(this).apply { setImageResource(R.drawable.logo_ui5) }, LinearLayout.LayoutParams(dpi(104), dpi(104)).apply { topMargin = dpi(8) })
+    col.addView(ImageView(this).apply { setImageResource(if (Theme.dark) R.drawable.wordmark_light else R.drawable.wordmark_dark) }, LinearLayout.LayoutParams(dpi(170), dpi(44)).apply { topMargin = dpi(10) })
     col.addView(tv(Release.VERSION, 64f, accent).apply { typeface = Theme.bold; gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-2, -2))
     col.addView(tv("${Release.NAME}  ·  build ${BuildConfig.VERSION_CODE}", 13f, dim).apply { gravity = Gravity.CENTER })
 

@@ -190,8 +190,8 @@ class Suite(private val ctx: Context, private val layer: FrameLayout, private va
             private val onWallpaper: (Int) -> Unit, private val onFocus: (String) -> Unit) {
     val catalog = listOf(
         "Files" to R.drawable.ic_files, "Web" to R.drawable.ic_web, "Notes" to R.drawable.ic_notes,
-        "Calculator" to R.drawable.ic_calculator, "Settings" to R.drawable.ic_settings, "System Monitor" to R.drawable.ic_monitor,
-        "System Info" to R.drawable.ic_sysinfo, "Network" to R.drawable.ic_network, "Console" to R.drawable.ic_console, "About mintUI" to R.drawable.ic_about, "Weather" to R.drawable.ic_weather, "Check" to R.drawable.ic_check
+        "Calculator" to R.drawable.ic_calculator, "Settings" to R.drawable.ic_settings,
+        "About mintUI" to R.drawable.ic_about, "Weather" to R.drawable.ic_weather, "Check" to R.drawable.ic_check
     )
     private val wins = HashMap<String, MWindow>()
     var acct = prefs.getString("acct", "mintos") ?: "mintos"
@@ -241,7 +241,8 @@ class Suite(private val ctx: Context, private val layer: FrameLayout, private va
 
     private fun thumb(i: Int): Drawable? {
         val o = BitmapFactory.Options().apply { inSampleSize = 6 }
-        return android.graphics.drawable.BitmapDrawable(ctx.resources, BitmapFactory.decodeResource(ctx.resources, if (i == 0) R.drawable.wp_j_day else R.drawable.wp_light, o))
+        val res = when (i) { 0 -> R.drawable.wp_alpha; 1 -> R.drawable.wp_j_day; else -> R.drawable.wp_light }
+        return android.graphics.drawable.BitmapDrawable(ctx.resources, BitmapFactory.decodeResource(ctx.resources, res, o))
     }
     private fun note(col: LinearLayout, t: String) { col.addView(ctx.tv(t, 14f).apply { setPadding(0, ctx.dpi(12), 0, 0) }) }
 
@@ -257,7 +258,7 @@ class Suite(private val ctx: Context, private val layer: FrameLayout, private va
     }
 
     fun isOpen(name: String): Boolean {
-        val k = when (name) { "System Monitor" -> "Monitor"; "System Info" -> "SysInfo"; "About mintUI" -> "About"; else -> name }
+        val k = when (name) { "About mintUI" -> "About"; else -> name }
         return wins[k]?.parent != null
     }
 
@@ -305,12 +306,8 @@ class Suite(private val ctx: Context, private val layer: FrameLayout, private va
         "Weather" -> open("Weather", "Weather", 760, 600) { ctx.weatherWindow(prefs) }
         "Check" -> open("Check", "Check", 620, 560) { ctx.checkWindow() }
         "Calculator" -> open("Calculator", "Calculator", 300, 440) { calc() }
-        "System Info" -> open("SysInfo", "System Info", 420, 300) { page({ val m = ctx.resources.displayMetrics
-            "Device    ${Build.MANUFACTURER} ${Build.MODEL}\nAndroid   ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\nSoC       ${Build.HARDWARE}\nCPU ABI   ${Build.SUPPORTED_ABIS.firstOrNull()}\nScreen    ${m.widthPixels} x ${m.heightPixels} @ ${m.densityDpi} dpi" }) }
-        "Network" -> open("Network", "Network", 420, 260) { page({ netText() }, ctx.chip("Wi-Fi Settings") { ctx.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }) }
-        "Console" -> open("Console", "Console", 560, 340) { page({ Notifs.log.joinToString("\n").ifEmpty { "No events yet." } }) }
         "About mintUI" -> open("About", "About mintUI", 420, 300) { page({ "mintUI for Android ${Release.VERSION}\nRelease   ${Release.NAME} (${Release.LINE})\nAccount   $acct\nFont      Inter (SIL Open Font License)\nDevice    ${Build.MANUFACTURER} ${Build.MODEL}\nAndroid   ${Build.VERSION.RELEASE}" }) }        "Trash" -> open("Trash", "Trash", 440, 340) { trash() }
-        else -> open("Monitor", "System Monitor", 380, 250) { monitor() }
+        else -> Unit
     }
 
     private fun page(text: () -> String, extra: View? = null): View {
@@ -321,11 +318,6 @@ class Suite(private val ctx: Context, private val layer: FrameLayout, private va
     }
 
     @Suppress("DEPRECATION")
-    private fun netText(): String {
-        val ni = (ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).activeNetworkInfo
-        return if (ni != null && ni.isConnected) "Status    Connected\nType      ${ni.typeName}\nDetail    ${ni.extraInfo ?: "-"}" else "Status    Not connected"
-    }
-
     private fun trash(): View {
         val dir = File(home, ".Trash").also { it.mkdirs() }
         val list = ListView(ctx)
@@ -528,7 +520,7 @@ class Suite(private val ctx: Context, private val layer: FrameLayout, private va
                             val c = PALETTES[i].second
                             val ring = FrameLayout(ctx).apply { setPadding(ctx.dpi(3), ctx.dpi(3), ctx.dpi(3), ctx.dpi(3)); if (i == sel) background = ctx.round(Theme.accent, 13) }
                             ring.addView(View(ctx).apply {
-                                background = if (i < 2) thumb(i) else GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(c.first, c.second))
+                                background = if (i < 3) thumb(i) else GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(c.first, c.second))
                                 outlineProvider = object : ViewOutlineProvider() { override fun getOutline(v: View, o: Outline) { o.setRoundRect(0, 0, v.width, v.height, ctx.dpi(10).toFloat()) } }
                                 clipToOutline = true
                             }, FrameLayout.LayoutParams(-1, ctx.dpi(74)))
@@ -615,8 +607,8 @@ class Suite(private val ctx: Context, private val layer: FrameLayout, private va
                 }
                 "Software Update" -> add(ctx.softwareUpdatePage { show() })
                 else -> {
-                    col.addView(ImageView(ctx).apply { setImageResource(R.drawable.ic_launcher) }, LinearLayout.LayoutParams(ctx.dpi(84), ctx.dpi(84)).apply { topMargin = ctx.dpi(8) })
-                    add(ctx.tv("mintUI for Android", 20f).apply { typeface = Theme.bold })
+                    col.addView(ImageView(ctx).apply { setImageResource(if (Theme.dark) R.drawable.wordmark_light else R.drawable.wordmark_dark) }, LinearLayout.LayoutParams(ctx.dpi(200), ctx.dpi(52)).apply { topMargin = ctx.dpi(8) })
+                    
                     add(ctx.row("Version", "${Release.VERSION}  ·  ${Release.NAME}")); add(ctx.row("Release line", Release.LINE))
                     add(ctx.row("Typeface", "Inter (SIL Open Font License)"))
                     add(ctx.row("Device", "${Build.MANUFACTURER} ${Build.MODEL}  ·  Android ${Build.VERSION.RELEASE}"))
@@ -637,21 +629,6 @@ class Suite(private val ctx: Context, private val layer: FrameLayout, private va
         show(); return root
     }
 
-    private fun monitor(): View {
-        val t = ctx.tv("", 14f).apply { typeface = Typeface.MONOSPACE; setPadding(ctx.dpi(20), ctx.dpi(16), ctx.dpi(20), ctx.dpi(16)) }
-        val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-        val r = object : Runnable {
-            override fun run() {
-                if (!t.isAttachedToWindow) return
-                val mi = ActivityManager.MemoryInfo(); am.getMemoryInfo(mi); val st = StatFs(ctx.filesDir.path)
-                t.text = "Memory   ${(mi.totalMem - mi.availMem) / 1048576} / ${mi.totalMem / 1048576} MB\n" +
-                    "Storage  ${st.availableBytes / 1048576} MB free\nUptime   ${SystemClock.elapsedRealtime() / 60000} min\n" +
-                    "Device   ${Build.MANUFACTURER} ${Build.MODEL}\nAndroid  ${Build.VERSION.RELEASE}"
-                t.postDelayed(this, 2000)
-            }
-        }
-        t.post(r); return t
-    }
 }
 
 

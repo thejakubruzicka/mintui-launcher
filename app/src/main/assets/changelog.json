@@ -1,5 +1,17 @@
 [
   {
+    "versionCode": 13,
+    "versionName": "5.0",
+    "date": "2026-12-20",
+    "notes": [
+      "UI 5.0 look: the alpha wallpaper is the new default, and the UI 5 logo marks system updates",
+      "Top bar in glass pills, with a Dynamic-Island-style pill that shows new notifications for a few seconds",
+      "One centred glass dock for the built-in and pinned apps",
+      "Monitor, Console, Network and System Info are removed from the launcher; the Check app now reports crashes",
+      "MintUI wordmark on the About page"
+    ]
+  },
+  {
     "versionCode": 12,
     "versionName": "4.4",
     "date": "2026-12-20",

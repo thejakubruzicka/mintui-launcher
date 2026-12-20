@@ -301,9 +301,17 @@ object Checks {
             out.add(CheckItem("Home app", if (isHome) "mintUI is the home screen" else "Another home screen is the default",
                 if (isHome) CheckLevel.OK else CheckLevel.WARN))
 
-            val crashed = File(app.filesDir, "crash.log").exists()
-            out.add(CheckItem("Launcher", if (crashed) "A crash was recorded. Open Console to read it." else "No crashes recorded",
-                if (crashed) CheckLevel.WARN else CheckLevel.OK))
+            // The Console app is gone, so a crash is reported here. The launcher writes it to the log at startup.
+            val lastCrash = Notifs.log.firstOrNull { it.contains("Last crash") }
+            val crashNow = File(app.filesDir, "crash.log").exists()
+            val crashLine = lastCrash?.lines()?.firstOrNull { it.contains("Exception") || it.contains("Error") }?.trim()?.take(140)
+            out.add(CheckItem("Launcher",
+                when {
+                    lastCrash != null -> "Last crash: " + (crashLine ?: "see the notification log")
+                    crashNow -> "A crash was just recorded. Restart mintUI to see it."
+                    else -> "No crashes recorded"
+                },
+                if (lastCrash != null || crashNow) CheckLevel.WARN else CheckLevel.OK))
 
             out.add(CheckItem("Version", "mintUI ${Release.VERSION} (build ${BuildConfig.VERSION_CODE})", CheckLevel.OK))
 
