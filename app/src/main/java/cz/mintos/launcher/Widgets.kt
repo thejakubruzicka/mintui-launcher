@@ -168,9 +168,12 @@ fun Context.prompt(title: String, init: String, ok: (String) -> Unit) {
 
 object IconStyle {
     private val cache = HashMap<String, Drawable>()
+    /** Forget rendered icons, e.g. after the icon shape changes. */
+    fun clear() = cache.clear()
     fun render(ctx: Context, key: String, src: Drawable, size: Int = 192): Drawable = cache.getOrPut(key) {
         val bm = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888); val c = Canvas(bm)
-        val r = size * 0.2237f; val path = Path(); path.addRoundRect(RectF(0f, 0f, size.toFloat(), size.toFloat()), r, r, Path.Direction.CW)
+        // Settings > Home Screen > Icon shape: 0 squircle, 1 circle, 2 rounded square
+        val r = when (Theme.iconShape) { 1 -> size / 2f; 2 -> size * 0.12f; else -> size * 0.2237f }; val path = Path(); path.addRoundRect(RectF(0f, 0f, size.toFloat(), size.toFloat()), r, r, Path.Direction.CW)
         c.clipPath(path)
         if (android.os.Build.VERSION.SDK_INT >= 26 && src is android.graphics.drawable.AdaptiveIconDrawable) {
             val pad = (size * 0.25f).toInt()

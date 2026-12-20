@@ -32,6 +32,7 @@ object Theme {
     var accent = 0xFF14B88F.toInt(); var dark = false
     var reg: Typeface = Typeface.DEFAULT; var bold: Typeface = Typeface.DEFAULT_BOLD; var onChange: (() -> Unit)? = null
     var reduce = false; var onDock: (() -> Unit)? = null; var onShot: (() -> Unit)? = null; var onLock: (() -> Unit)? = null; var onSpot: (() -> Unit)? = null; var onSetup: (() -> Unit)? = null; var glassAmt = 1f; var onNav: (() -> Unit)? = null; var onWins: (() -> Unit)? = null; var onPickWp: (() -> Unit)? = null; var glassWin = false
+    var iconShape = 0; var onHome: (() -> Unit)? = null
     var mt = 0; var extWin = false; var dimWp = true; var onWeather: (() -> Unit)? = null
     val bg get() = if (dark) 0xFF1C1C1E.toInt() else 0xFFF2F2F7.toInt()
     val side get() = if (dark) 0xFF232326.toInt() else 0xFFE8E8ED.toInt()
@@ -190,7 +191,7 @@ class Suite(private val ctx: Context, private val layer: FrameLayout, private va
     val catalog = listOf(
         "Files" to R.drawable.ic_files, "Web" to R.drawable.ic_web, "Notes" to R.drawable.ic_notes,
         "Calculator" to R.drawable.ic_calculator, "Settings" to R.drawable.ic_settings, "System Monitor" to R.drawable.ic_monitor,
-        "System Info" to R.drawable.ic_sysinfo, "Network" to R.drawable.ic_network, "Console" to R.drawable.ic_console, "About mintUI" to R.drawable.ic_about
+        "System Info" to R.drawable.ic_sysinfo, "Network" to R.drawable.ic_network, "Console" to R.drawable.ic_console, "About mintUI" to R.drawable.ic_about, "Weather" to R.drawable.ic_weather, "Check" to R.drawable.ic_check
     )
     private val wins = HashMap<String, MWindow>()
     var acct = prefs.getString("acct", "mintos") ?: "mintos"
@@ -301,6 +302,8 @@ class Suite(private val ctx: Context, private val layer: FrameLayout, private va
         "Web" -> open("Web", "Web", 780, 520) { web() }
         "Notes" -> open("Notes", "Notes", 640, 400) { notes() }
         "Settings" -> open("Settings", "Settings", 660, 430) { settings() }
+        "Weather" -> open("Weather", "Weather", 760, 600) { ctx.weatherWindow(prefs) }
+        "Check" -> open("Check", "Check", 620, 560) { ctx.checkWindow() }
         "Calculator" -> open("Calculator", "Calculator", 300, 440) { calc() }
         "System Info" -> open("SysInfo", "System Info", 420, 300) { page({ val m = ctx.resources.displayMetrics
             "Device    ${Build.MANUFACTURER} ${Build.MODEL}\nAndroid   ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\nSoC       ${Build.HARDWARE}\nCPU ABI   ${Build.SUPPORTED_ABIS.firstOrNull()}\nScreen    ${m.widthPixels} x ${m.heightPixels} @ ${m.densityDpi} dpi" }) }
@@ -487,7 +490,7 @@ class Suite(private val ctx: Context, private val layer: FrameLayout, private va
     private fun settings(): View {
         val page = FrameLayout(ctx)
         val sideCol = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(ctx.dpi(10), ctx.dpi(10), ctx.dpi(10), ctx.dpi(10)) }
-        val names = listOf("General", "Appearance", "Wallpaper", "Displays", "Multitasking", "Weather", "Dock", "Input", "Keyboard", "Sound", "Notifications", "Battery", "Users & Groups", "Storage", "Software Update", "About")
+        val names = listOf("General", "Appearance", "Home Screen", "Wallpaper", "Displays", "Multitasking", "Weather", "Dock", "Input", "Keyboard", "Sound", "Notifications", "Battery", "Users & Groups", "Storage", "Software Update", "About")
         var cur = "General"
         var show: () -> Unit = {}
         val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -560,8 +563,9 @@ class Suite(private val ctx: Context, private val layer: FrameLayout, private va
                 "Weather" -> {
                     add(ctx.row("Location", prefs.getString("wcity", "Prague") ?: "Prague", ctx.chip("Change") {
                         ctx.popMenu(null, "Choose a city", CITIES.map { c -> c.first to { prefs.edit().putString("wcity", c.first).putFloat("wlat", c.second).putFloat("wlon", c.third).apply(); Theme.onWeather?.invoke(); show() } }) }))
-                    add(ctx.row("Weather app", "The mintUI Weather app opens from the weather widget when it is installed."))
+                    add(ctx.row("Weather app", "Tap the weather widget or open Weather from the app list. Cities are set above."))
                 }
+                "Home Screen" -> add(ctx.homeSettings(prefs, { Theme.onHome?.invoke() }) { show() })
                 "Dock" -> {
                     add(ctx.sliderRow("Icon size", 36, prefs.getInt("dock", 56) - 36) { p -> prefs.edit().putInt("dock", 36 + p).apply(); Theme.onDock?.invoke() })
                     add(ctx.row("Navigation", "System gestures or on-screen buttons").also { it.addView(ctx.segmented(listOf("Gestures", "3 buttons"), if (prefs.getBoolean("nav3", false)) 1 else 0) { i ->

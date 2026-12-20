@@ -220,6 +220,7 @@ class MainActivity : Activity() {
         val tablet = resources.configuration.smallestScreenWidthDp >= 600
         iconSize = if (tablet) 56 else 46
         Theme.dark = prefs.getBoolean("dark", false); Theme.accent = prefs.getInt("accent", Theme.accent); Theme.reduce = prefs.getBoolean("reduce", false); Theme.glassAmt = prefs.getFloat("glass", 1f); Theme.glassWin = prefs.getBoolean("glasswin", false); Theme.mt = prefs.getInt("mt", 0); Theme.extWin = prefs.getBoolean("extwin", false); Theme.dimWp = prefs.getBoolean("dimwp", true); Notifs.dnd = prefs.getBoolean("dnd", false)
+        Theme.iconShape = prefs.getInt("iconShape", 0)
         iconSize = prefs.getInt("dock", iconSize)
         window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
         if (prefs.getBoolean("keepon", false)) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -230,6 +231,7 @@ class MainActivity : Activity() {
         GlassHost.src = { wave.blur }; Theme.onChange = { applyPalette(wpIndex); suite.restyleAll() }; Theme.onWeather = { if (::wCity.isInitialized) loadWeather() }
         Theme.onWins = { updateDots(); updateDock() }; Theme.onPickWp = { startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), 77) }; Theme.onShot = { screenshot() }; Theme.onLock = { lockScreen() }; Theme.onSpot = { openSpot() }
         Theme.onDock = { iconSize = prefs.getInt("dock", 56); refreshDock(); refreshDesktop() }
+        Theme.onHome = { IconStyle.clear(); refreshHome(); refreshDock() }
         Theme.onSetup = { showSetup(this, rootLayout, prefs, suite) }
         wave.setOnClickListener { cc.fadeOut(); nc.fadeOut() }
         wpChip = chip("") { applyPalette((prefs.getInt("wp", 0) + 1) % PALETTES.size) }
@@ -577,7 +579,7 @@ class MainActivity : Activity() {
         clockCard.addView(clock("HH:mm", 54f).apply { typeface = Theme.reg }); clockCard.addView(clock("EEEE, d MMMM", 15f))
         row.addView(clockCard, LinearLayout.LayoutParams(0, -1, 1.3f).apply { marginEnd = dp(14) })
         val wCard = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(14), dp(22), dp(14)); glass(26, 0x55000000)
-            setOnClickListener { val a = weatherApp(); if (a != null) launchRi(a) else loadWeather() } }
+            setOnClickListener { closePad(); suite.launch("Weather") } }
         wCity = label(prefs.getString("wcity", "Prague") ?: "Prague", 14f, true); wTemp = label("--°", 46f).apply { typeface = Theme.reg }
         wDesc = label("", 14f); wRange = label("", 13f).apply { alpha = 0.85f }
         wCard.addView(wCity); wCard.addView(wTemp); wCard.addView(wDesc); wCard.addView(wRange)
@@ -588,11 +590,23 @@ class MainActivity : Activity() {
     private fun refreshHome() {
         val dm = resources.displayMetrics; val sw = dm.widthPixels; val sh = dm.heightPixels
         val tabletSize = resources.configuration.smallestScreenWidthDp >= 600
-        val cols = if (sw > sh) (if (tabletSize) 6 else 7) else 5
-        val cellW = (sw - dp(96)) / cols; val cellH = dp(112)
-        val homeIcon = minOf(if (tabletSize) 72 else 64, (cellW / dm.density).toInt() - 12).coerceAtLeast(36)   // narrow phones: icons must fit their cell
+        val landscape = sw > sh
+        // Settings > Home Screen > Layout: 0 Auto (by screen), 1 Tablet, 2 Phone, 3 Desktop
+        val layout = prefs.getInt("layout", 0)
+        val cols = when (layout) {
+            1 -> if (landscape) 6 else 5
+            2 -> if (landscape) 6 else 4
+            3 -> if (landscape) 8 else 6
+            else -> if (landscape) (if (tabletSize) 6 else 7) else 5
+        }
+        val cellW = (sw - dp(96)) / cols; val cellH = if (layout == 3) dp(104) else dp(112)
+        val presetIcon = when (layout) { 1 -> 72; 2 -> 60; 3 -> 56; else -> if (tabletSize) 72 else 64 }
+        val wanted = prefs.getInt("homeIcon", 0).takeIf { it > 0 } ?: presetIcon
+        val homeIcon = minOf(wanted, (cellW / dm.density).toInt() - 12).coerceAtLeast(36)   // icons must fit their cell
+        val labelsOn = prefs.getBoolean("labels", true)
+        val widgetsOn = prefs.getBoolean("widgets", true)
         val rows = maxOf(2, (sh - dp(56) - dp(200)) / cellH)
-        val widgetRows = if (rows >= 4) 2 else 1
+        val widgetRows = if (!widgetsOn) 0 else if (rows >= 4) 2 else 1
         val items = ArrayList<HItem>()
         for (n in suite.catalog) items.add(HItem(n.first, getDrawable(n.second), { suite.launch(n.first) }, null))
         val wa = weatherApp()
@@ -608,12 +622,12 @@ class MainActivity : Activity() {
         while (idx < items.size || page == 0) {
             val capacity = maxOf(1, if (page == 0) rows - widgetRows else rows) * cols
             val pg = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(48), dp(44), dp(48), 0) }
-            if (page == 0) pg.addView(widgetRow(), LinearLayout.LayoutParams(-1, dp(176)).apply { bottomMargin = dp(16) })
+            if (page == 0 && widgetsOn) pg.addView(widgetRow(), LinearLayout.LayoutParams(-1, dp(176)).apply { bottomMargin = dp(16) })
             var k = 0
             while (k < capacity && idx < items.size) {
                 val rowL = LinearLayout(this)
                 for (c in 0 until cols) {
-                    if (idx < items.size && k < capacity) { val item = items[idx++]; rowL.addView(tile(item.name, item.icon, homeIcon, item.click, item.hold), LinearLayout.LayoutParams(cellW, cellH)); k++ }
+                    if (idx < items.size && k < capacity) { val item = items[idx++]; rowL.addView(tile(if (labelsOn) item.name else null, item.icon, homeIcon, item.click, item.hold), LinearLayout.LayoutParams(cellW, cellH)); k++ }
                     else rowL.addView(View(this), LinearLayout.LayoutParams(cellW, cellH))
                 }
                 pg.addView(rowL)
