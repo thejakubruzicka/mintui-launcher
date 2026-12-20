@@ -1,0 +1,42 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+android {
+    namespace 'cz.mintos.launcher'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'cz.mintos.launcher'
+        minSdk 21
+        targetSdk 34
+        versionCode 12
+        versionName '4.4'
+        // Where the Software Update page looks for new versions. Set `updateUrl` in gradle.properties, or pass -PupdateUrl=...
+        buildConfigField 'String', 'UPDATE_URL', "\"${project.findProperty('updateUrl') ?: ''}\""
+    }
+    buildFeatures { buildConfig true }
+    // Release signing. CI passes these from repository secrets; locally, set them as environment variables or in ~/.gradle/gradle.properties.
+    // Without a keystore the release APK is built unsigned. Never commit the keystore or its passwords.
+    def keystorePath = System.getenv('MINTUI_KEYSTORE') ?: project.findProperty('mintuiKeystore')
+    signingConfigs {
+        release {
+            if (keystorePath) {
+                storeFile file(keystorePath)
+                storePassword System.getenv('MINTUI_STORE_PASSWORD') ?: project.findProperty('mintuiStorePassword')
+                keyAlias System.getenv('MINTUI_KEY_ALIAS') ?: project.findProperty('mintuiKeyAlias')
+                keyPassword System.getenv('MINTUI_KEY_PASSWORD') ?: project.findProperty('mintuiKeyPassword')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            // Release builds are never debuggable. Debug builds are what Play Protect flagged during the test install.
+            if (keystorePath) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    kotlinOptions { jvmTarget = '1.8' }
+}
