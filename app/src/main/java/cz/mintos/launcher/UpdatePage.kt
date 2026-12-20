@@ -88,7 +88,11 @@ fun Context.softwareUpdatePage(rerender: () -> Unit): View {
     if (pending != null && !busy) actions.addView(pill("Download and install") { Updates.install(this) }, LinearLayout.LayoutParams(-2, -2))
     if (phase == UpdatePhase.NEEDS_INSTALL_PERMISSION) actions.addView(pill("Allow installs") { Updates.allowInstalls(this) }, LinearLayout.LayoutParams(-2, -2))
     card.addView(actions)
-    place(card, 22)
+    // Stable or Preview: the preview is the newest build from the GitHub "preview" pre-release
+    place(row("Update channel", "Stable is tested. Preview is the newest build, for testing.").also {
+        it.addView(segmented(listOf("Stable", "Preview"), Updates.channel(this)) { i -> Updates.setChannel(this, i) })
+    }, 22)
+    place(card, 14)
 
     // What's new: the pending update, otherwise the installed version
     val history = try { Updates.history(this) } catch (e: Exception) { emptyList() }

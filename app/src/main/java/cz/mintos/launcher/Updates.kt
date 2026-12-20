@@ -55,6 +55,19 @@ object Updates {
 
     val configured: Boolean get() = BuildConfig.UPDATE_URL.isNotBlank()
 
+    /** Update channel chosen on the Software Update page: Stable (tested releases) or Preview (the newest builds). */
+    const val CHANNEL_STABLE = 0
+    const val CHANNEL_PREVIEW = 1
+    fun channel(ctx: Context): Int = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt("upd_channel", CHANNEL_STABLE)
+    fun addressFor(channel: Int): String = if (channel == CHANNEL_PREVIEW) BuildConfig.PREVIEW_URL else BuildConfig.UPDATE_URL
+
+    /** Switches channel and forgets the last manifest, so the next check reads the new channel. */
+    fun setChannel(ctx: Context, channel: Int) {
+        ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt("upd_channel", channel).apply()
+        latest = null
+        publish(UpdatePhase.IDLE, if (channel == CHANNEL_PREVIEW) "Preview: the newest build, for testing." else "Stable: tested releases.")
+    }
+
     internal fun publish(p: UpdatePhase, msg: String = "") {
         phase = p; message = msg
         main.post { onChange?.invoke() }
@@ -90,12 +103,17 @@ object Updates {
     }
 
     fun check(ctx: Context) {
-        if (!configured) { publish(UpdatePhase.NOT_CONFIGURED, "No update server is set up in this build."); return }
+        val ch = channel(ctx)
+        val address = addressFor(ch)
+        if (address.isBlank()) {
+            publish(UpdatePhase.NOT_CONFIGURED, if (ch == CHANNEL_PREVIEW) "No preview channel is set up in this build." else "No update server is set up in this build.")
+            return
+        }
         publish(UpdatePhase.CHECKING, "Checking for updates…")
         val app = ctx.applicationContext
         Thread {
             try {
-                val text = open(BuildConfig.UPDATE_URL).inputStream.bufferedReader().use { it.readText() }
+                val text = open(address).inputStream.bufferedReader().use { it.readText() }
                 val m = parse(JSONObject(text))
                 require(m.apkUrl.isNotBlank() && m.sha256.matches(Regex("[0-9a-f]{64}"))) { "manifest has no valid apkUrl and sha256" }
                 latest = m

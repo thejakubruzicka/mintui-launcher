@@ -13,6 +13,8 @@ android {
         versionName '4.4'
         // Where the Software Update page looks for new versions. Set `updateUrl` in gradle.properties, or pass -PupdateUrl=...
         buildConfigField 'String', 'UPDATE_URL', "\"${project.findProperty('updateUrl') ?: ''}\""
+        // Preview channel: the newest builds, published as a GitHub pre-release. Set `previewUrl` in gradle.properties, or pass -PpreviewUrl=...
+        buildConfigField 'String', 'PREVIEW_URL', "\"${project.findProperty('previewUrl') ?: ''}\""
     }
     buildFeatures { buildConfig true }
     // Release signing. CI passes these from repository secrets; locally, set them as environment variables or in ~/.gradle/gradle.properties.
