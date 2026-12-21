@@ -1,7 +1,28 @@
 [
   {
+    "versionCode": 14,
+    "versionName": "5.0 alpha 2",
+    "date": "2026-12-21",
+    "notes": [
+      "Alpha for testing. Notification replies and music playback are not yet tested on a device",
+      "Calculator: parentheses, percent and sign keys, a live result, and the expression above it",
+      "Control panel: a 2×2 tile grid with sliders, accent colours and quick actions",
+      "Notification shade groups notifications by app and shows app icons",
+      "Reply fields for apps that accept replies (needs notification access)",
+      "Glass panels get a faint grain and a lit top edge",
+      "Optional UI sounds for taps, windows and switches (Settings > Sound, off by default)",
+      "Notes: grouped list, search, a title line, a word count, and Delete to Trash",
+      "Files: sidebar, file icons, search, Grid and List views with image thumbnails, and Trash",
+      "Settings: an account card, an icon for each section, and larger titles",
+      "Weather: an animated sky, a light temperature, and range bars coloured by temperature",
+      "Calendar: year, month, week and day views. Allow calendar access to see events and holidays",
+      "Music: your songs and a now-playing card with seek and transport controls. Allow music access to see them",
+      "Web: pill navigation and a rounded page. Text editor: word count and a card for the text"
+    ]
+  },
+  {
     "versionCode": 13,
-    "versionName": "5.0",
+    "versionName": "5.0 alpha 1",
     "date": "2026-12-20",
     "notes": [
       "UI 5.0 look: the alpha wallpaper is the new default, and the UI 5 logo marks system updates",
