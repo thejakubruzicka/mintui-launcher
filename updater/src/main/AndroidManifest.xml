@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Fallback when the Updater is not a privileged app: Android asks before each install -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Privileged: installs updates without asking (the Mint layer allowlists it for the system copy) -->
+    <uses-permission android:name="android.permission.INSTALL_PACKAGES" tools:ignore="ProtectedPermissions" />
+
+    <!-- The apps the Updater looks after -->
+    <queries>
+        <package android:name="cz.mintos.launcher" />
+        <package android:name="cz.mintos.settings" />
+        <package android:name="cz.mintos.shell" />
+        <package android:name="com.mintui.keyboard" />
+    </queries>
+
+    <application
+        android:label="Updater"
+        android:icon="@mipmap/ic_updater"
+        android:theme="@style/Theme.Mint.App">
+        <activity
+            android:name=".UpdaterActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="cz.mintos.updater"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- MintOS Settings and mintUI open the Updater with this -->
+            <intent-filter>
+                <action android:name="cz.mintos.action.SOFTWARE_UPDATE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <receiver android:name=".UpdaterInstallReceiver" android:exported="false" />
+        <receiver android:name=".UpdaterBoot" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <service
+            android:name=".UpdateCheckJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+    </application>
+</manifest>

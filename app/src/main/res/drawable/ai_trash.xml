@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- mintUI trash: the MintDE glyph (files) on the MintOS tile. Android shapes it with the system icon mask. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ai_bg" />
+    <foreground>
+        <inset android:drawable="@drawable/g_files" android:inset="25dp" />
+    </foreground>
+</adaptive-icon>

@@ -9,7 +9,6 @@ import android.view.*
 import android.view.animation.OvershootInterpolator
 import android.widget.*
 
-object Release { const val NAME = "Vltava"; const val VERSION = "5.0 beta 1"; const val LINE = "26.x" }
 
 class GSlider(c: Context, private val max: Int, p: Int, private val onChange: (Int) -> Unit) : View(c) {
     private var value = p.coerceIn(0, max)
@@ -50,39 +49,6 @@ class GSwitch(c: Context, var on: Boolean, private val f: (Boolean) -> Unit) : V
         cv.drawRoundRect(RectF(0f, 0f, w, h), h / 2, h / 2, p)
         p.color = Color.WHITE; cv.drawCircle(h / 2 + t * (w - h), h / 2, h / 2 - 2 * d, p)
     }
-}
-
-class BatteryView(c: Context) : View(c) {
-    var level = 100; var charging = false; var tone = Color.WHITE
-    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val d = c.resources.displayMetrics.density
-    override fun onMeasure(w: Int, h: Int) { setMeasuredDimension((28 * d).toInt(), (14 * d).toInt()) }
-    override fun onDraw(cv: Canvas) {
-        val bw = width - 3 * d; val bh = height - 2 * d
-        val soft = (tone and 0xFFFFFF) or 0xAA000000.toInt()
-        p.style = Paint.Style.STROKE; p.strokeWidth = 1.2f * d; p.color = soft
-        cv.drawRoundRect(RectF(d, d, bw, bh + d), 4 * d, 4 * d, p)
-        p.style = Paint.Style.FILL
-        cv.drawRoundRect(RectF(bw + 0.8f * d, height / 2f - 2 * d, bw + 2.6f * d, height / 2f + 2 * d), d, d, p)
-        p.color = if (charging) 0xFF30D158.toInt() else if (level <= 20) 0xFFFF453A.toInt() else tone
-        val inner = (bw - 3.6f * d) * level.coerceIn(0, 100) / 100f
-        cv.drawRoundRect(RectF(2.8f * d, 2.8f * d, 2.8f * d + inner, bh - 0.8f * d + d), 2 * d, 2 * d, p)
-    }
-}
-
-class NavIcon(private val k: Int) : Drawable() {
-    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 5f; color = Color.WHITE; strokeJoin = Paint.Join.ROUND }
-    override fun draw(c: Canvas) {
-        val b = bounds; val cx = b.exactCenterX(); val cy = b.exactCenterY(); val s = minOf(b.width(), b.height()) * 0.28f
-        when (k) {
-            0 -> { val pa = Path(); pa.moveTo(cx + s, cy - s); pa.lineTo(cx - s, cy); pa.lineTo(cx + s, cy + s); pa.close(); c.drawPath(pa, p) }
-            1 -> c.drawCircle(cx, cy, s, p)
-            else -> c.drawRoundRect(RectF(cx - s, cy - s, cx + s, cy + s), s / 3, s / 3, p)
-        }
-    }
-    override fun setAlpha(a: Int) {}
-    override fun setColorFilter(f: ColorFilter?) {}
-    @Suppress("OVERRIDE_DEPRECATION") override fun getOpacity() = PixelFormat.TRANSLUCENT
 }
 
 fun boxBlur(px: IntArray, w: Int, h: Int, r: Int) {
@@ -127,19 +93,37 @@ fun Context.sliderRow(title: String, max: Int, p: Int, f: (Int) -> Unit): View {
     return r
 }
 
+/** The open menu, so Back can close it. */
+object Popups {
+    var close: (() -> Unit)? = null
+    /** Closes the open menu; true when there was one. */
+    fun dismiss(): Boolean { val c = close ?: return false; close = null; c(); return true }
+}
+
 fun Context.popMenu(anchor: View?, title: String?, items: List<Pair<String, () -> Unit>>, msg: String? = null) {
     val host = GlassHost.overlay ?: return
     val scrim = FrameLayout(this).apply { isClickable = true }
-    val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dpi(6), dpi(6), dpi(6), dpi(6)); glass(18, 0xCC1E2528.toInt()) }
-    fun close() { scrim.animate().alpha(0f).setDuration(120).withEndAction { host.removeView(scrim) }.start() }
+    val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dpi(6), dpi(6), dpi(6), dpi(6)); glass(16, 0xC70A2523.toInt()) }
+    // One closer object for this menu: Popups.close must be cleared only if it is still this menu's.
+    lateinit var closer: () -> Unit
+    fun close() { if (Popups.close === closer) Popups.close = null; scrim.animate().alpha(0f).setDuration(120).withEndAction { host.removeView(scrim) }.start() }
+    closer = { close() }
     scrim.setOnClickListener { close() }
+    Popups.close = closer
     if (title != null) card.addView(tv(title, 12f, 0x99FFFFFF.toInt()).apply { setPadding(dpi(12), dpi(8), dpi(12), dpi(4)) })
     if (msg != null) card.addView(tv(msg, 13f, Color.WHITE).apply { setPadding(dpi(12), dpi(6), dpi(12), dpi(10)) })
-    for ((t, f) in items) card.addView(tv(t, 15f, Color.WHITE).apply { setPadding(dpi(14), dpi(11), dpi(14), dpi(11)); setOnClickListener { close(); f() } })
+    items.forEachIndexed { i, (t, f) ->
+        if (i > 0 || title != null || msg != null) card.addView(View(this).apply { setBackgroundColor(0x1FFFFFFF) }, LinearLayout.LayoutParams(-1, 1).apply { setMargins(dpi(12), 0, dpi(12), 0) })
+        card.addView(tv(t, 15f, Color.WHITE).apply { setPadding(dpi(14), dpi(12), dpi(14), dpi(12)); setOnClickListener { close(); f() } })
+    }
     val w = dpi(240); val lp = FrameLayout.LayoutParams(w, -2, Gravity.TOP or Gravity.START)
     if (anchor != null) {
         val l = IntArray(2); anchor.getLocationInWindow(l)
-        lp.leftMargin = minOf(l[0], resources.displayMetrics.widthPixels - w - dpi(8)); lp.topMargin = l[1] + anchor.height + dpi(6)
+        lp.leftMargin = minOf(l[0], resources.displayMetrics.widthPixels - w - dpi(8))
+        // Below the anchor if the menu fits there, else above it (icons in the Dock and the bottom rows).
+        card.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+        val below = l[1] + anchor.height + dpi(6)
+        lp.topMargin = if (below + card.measuredHeight <= host.height - dpi(16)) below else maxOf(dpi(16), l[1] - card.measuredHeight - dpi(6))
     } else lp.gravity = Gravity.CENTER
     scrim.addView(card, lp); host.addView(scrim, FrameLayout.LayoutParams(-1, -1))
     scrim.alpha = 0f; card.scaleX = 0.92f; card.scaleY = 0.92f
@@ -155,7 +139,11 @@ fun Context.prompt(title: String, init: String, ok: (String) -> Unit) {
         setText(init); setTextColor(Color.WHITE); isSingleLine = true; typeface = Theme.reg; background = round(0x33FFFFFF, 10)
         setPadding(dpi(12), dpi(10), dpi(12), dpi(10)); selectAll()
     }
-    fun close() { host.removeView(scrim) }
+    // Back closes the prompt too, like a menu (see Popups).
+    lateinit var closer: () -> Unit
+    fun close() { if (Popups.close === closer) Popups.close = null; host.removeView(scrim) }
+    closer = { close() }
+    Popups.close = closer
     card.addView(tv(title, 16f, Color.WHITE).apply { typeface = Theme.bold })
     card.addView(et, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dpi(12) })
     val row = LinearLayout(this).apply { gravity = Gravity.END }
@@ -164,24 +152,4 @@ fun Context.prompt(title: String, init: String, ok: (String) -> Unit) {
     card.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dpi(12) })
     scrim.addView(card, FrameLayout.LayoutParams(minOf(dpi(360), resources.displayMetrics.widthPixels - dpi(48)), -2, Gravity.CENTER))
     host.addView(scrim, FrameLayout.LayoutParams(-1, -1)); et.requestFocus()
-}
-
-object IconStyle {
-    private val cache = HashMap<String, Drawable>()
-    /** Forget rendered icons, e.g. after the icon shape changes. */
-    fun clear() = cache.clear()
-    fun render(ctx: Context, key: String, src: Drawable, size: Int = 192): Drawable = cache.getOrPut(key) {
-        val bm = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888); val c = Canvas(bm)
-        // Settings > Home Screen > Icon shape: 0 squircle, 1 circle, 2 rounded square
-        val r = when (Theme.iconShape) { 1 -> size / 2f; 2 -> size * 0.12f; else -> size * 0.2237f }; val path = Path(); path.addRoundRect(RectF(0f, 0f, size.toFloat(), size.toFloat()), r, r, Path.Direction.CW)
-        c.clipPath(path)
-        if (android.os.Build.VERSION.SDK_INT >= 26 && src is android.graphics.drawable.AdaptiveIconDrawable) {
-            val pad = (size * 0.25f).toInt()
-            src.background?.let { it.setBounds(-pad, -pad, size + pad, size + pad); it.draw(c) }
-            src.foreground?.let { it.setBounds(-pad, -pad, size + pad, size + pad); it.draw(c) }
-        } else {
-            c.drawColor(Color.WHITE); val inset = (size * 0.14f).toInt(); src.setBounds(inset, inset, size - inset, size - inset); src.draw(c)
-        }
-        android.graphics.drawable.BitmapDrawable(ctx.resources, bm)
-    }
 }

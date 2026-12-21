@@ -52,3 +52,31 @@ Releasing
 The release workflow (.github/workflows/release.yml) checks that the tag matches versionName, builds the signed APK, writes update.json with tools/make_update_manifest.py, and publishes both to a GitHub Release.
 
 Migration: the builds so far are signed with the local debug key, which a release key cannot replace in place. The first release has to be installed as a fresh install. That clears launcher settings and pinned apps.
+
+MintOS apps: one release per app
+On MintOS 27 Mobile the apps from this repository are system apps: mintUI (`:app`, `cz.mintos.launcher`), MintOS Settings
+(`:settings`), the MintOS Shell (`:shell`) and the MintOS Updater (`:updater`). Each one is released on its own, from its
+own tag, by `.github/workflows/release-mintos.yml`:
+
+    launcher-v5.0-rework.2   settings-v27.0-alpha.2   shell-v27.0-alpha.2   updater-v27.0-alpha.2
+
+The version after `-v` must match the module's `versionName`, and the module's changelog (`settings/changelog.json`,
+`shell/changelog.json`, `updater/changelog.json`, or the launcher's `app/src/main/assets/changelog.json`) needs an entry for
+its `versionCode`. The release gets `mintos-<app>-<version>.apk` and `update.json` (with the package name). Versions with
+alpha, beta, rc or rework in them are pre-releases. MintOS releases are never marked Latest, so mintUI's own
+`releases/latest/download/update.json` keeps pointing at mintUI.
+
+The Updater on the phone reads this repository's releases, takes each app's newest one by its tag prefix (Stable skips
+pre-releases, Preview includes them), and installs an update only if its SHA-256, package name, version and signing key
+all match. As a privileged system app it installs without asking.
+
+All MintOS apps are signed with the MintOS app key, not mintUI's: the copies in the Mint layer carry that key, and Android
+only installs an update with the same key. Add it to the repository once (Settings > Secrets and variables > Actions):
+
+    base64 -i mintos-apps.jks | gh secret set MINTOS_KEYSTORE_BASE64
+    gh secret set MINTOS_STORE_PASSWORD
+    gh secret set MINTOS_KEY_ALIAS
+    gh secret set MINTOS_KEY_PASSWORD
+
+The key and its passwords live with the Mint layer on the build Mac (`mint-layer/keys/`), never in git. Back them up:
+losing the key means no more updates for phones that have the current apps.

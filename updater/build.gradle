@@ -1,0 +1,25 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+// MintOS Updater: finds a new GitHub release of each MintOS app (every app is released on its own, from its own tag)
+// and installs it. Shares the MintOS kit (../shared) with the other MintOS apps.
+android {
+    namespace 'cz.mintos.launcher'          // the shared kit's package, so its R resolves; the app id is its own
+    compileSdk 34
+    defaultConfig {
+        applicationId 'cz.mintos.updater'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '27.0-alpha.1'
+    }
+    buildFeatures { buildConfig true }
+    sourceSets { main { java.srcDirs += '../shared/java'; res.srcDirs += '../shared/res' } }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    kotlinOptions { jvmTarget = '1.8' }
+}
+apply from: '../mintos-signing.gradle'

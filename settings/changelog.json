@@ -1,0 +1,10 @@
+[
+  {
+    "versionCode": 1,
+    "versionName": "27.0-alpha.1",
+    "date": "2026-12-21",
+    "notes": [
+      "The first MintOS Settings: replaces Android Settings, with MintOS pages for Wi-Fi, Bluetooth, sound, display, style, battery, storage and apps"
+    ]
+  }
+]

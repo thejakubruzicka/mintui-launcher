@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.DISABLE_KEYGUARD" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- App names and icons of the apps whose notifications the Shell shows -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <!-- Privileged: granted because the Shell is a privileged system app (Mint layer allowlist) -->
+    <uses-permission android:name="android.permission.STATUS_BAR" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.BLUETOOTH_PRIVILEGED" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.MODIFY_DAY_NIGHT_MODE" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.POWER_SAVER" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.READ_WALLPAPER_INTERNAL" tools:ignore="ProtectedPermissions" />
+
+    <application
+        android:icon="@mipmap/ic_shell"
+        android:label="MintOS Shell"
+        android:theme="@style/Theme.Mint.App">
+        <!-- The shade, the pop-ups and the edge that opens the shade: overlays of an accessibility service -->
+        <service
+            android:name=".ShellService"
+            android:exported="true"
+            android:label="MintOS Shell"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/shell_service" />
+        </service>
+        <!-- Notifications for the shade, the pop-ups and the lock screen; media sessions for the media card -->
+        <service
+            android:name=".ShellNotifs"
+            android:exported="true"
+            android:label="MintOS Shell"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+        </service>
+        <!-- The MintOS lock screen, over Android's keyguard -->
+        <activity
+            android:name=".LockActivity"
+            android:exported="false"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:taskAffinity="cz.mintos.shell.lock"
+            android:screenOrientation="portrait"
+            android:noHistory="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode" />
+        <!-- Developer hook: shows the newest notification as a pop-up. Only adb and the system may send it (DUMP). -->
+        <receiver
+            android:name=".ShellTestReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter><action android:name="cz.mintos.shell.TEST_POPUP" /></intent-filter>
+        </receiver>
+    </application>
+</manifest>

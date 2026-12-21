@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
@@ -9,37 +8,201 @@
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <!-- Files shows the phone's shared storage (All files access; the Mint layer grants it at setup). -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- Privileged: the still blur reads the wallpaper. Granted when mintUI is a privileged system app (the Mint layer). -->
+    <uses-permission android:name="android.permission.READ_WALLPAPER_INTERNAL" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+
+    <!-- No QUERY_ALL_PACKAGES: the app list comes from LauncherApps. These are the defaults the Dock looks up. -->
+    <queries>
+        <intent><action android:name="android.intent.action.DIAL" /></intent>
+        <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="http" /></intent>
+        <intent><action android:name="android.media.action.IMAGE_CAPTURE" /></intent>
+        <intent><action android:name="android.settings.SETTINGS" /></intent>
+        <intent><action android:name="android.intent.action.WEB_SEARCH" /></intent>
+        <!-- MintOS: the Updater takes over Software Update -->
+        <intent><action android:name="cz.mintos.action.SOFTWARE_UPDATE" /></intent>
+    </queries>
+
     <application
+        android:name=".MintApp"
         android:icon="@drawable/ic_launcher"
         android:label="mintUI"
         android:networkSecurityConfig="@xml/network_security_config"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:theme="@style/Theme.Mint.App">
+        <!-- The home screen. Android shows the wallpaper behind it and keeps the system bars. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
             android:stateNotNeeded="true"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode">
+            android:clearTaskOnLaunch="true"
+            android:resumeWhilePausing="true"
+            android:excludeFromRecents="true"
+            android:screenOrientation="unspecified"
+            android:theme="@style/Theme.Mint.Home"
+            android:windowSoftInputMode="adjustPan"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.HOME" />
                 <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- The mintUI apps: each its own activity in its own task. -->
+        <activity
+            android:name=".FilesActivity"
+            android:label="Files"
+            android:icon="@drawable/mi_files_icon"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="cz.mintos.launcher.files"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".WebActivity"
+            android:label="Web"
+            android:icon="@drawable/ai_web"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="cz.mintos.launcher.web"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".NotesActivity"
+            android:label="Notes"
+            android:icon="@drawable/mi_notes_icon"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="cz.mintos.launcher.notes"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".CalculatorActivity"
+            android:label="Calculator"
+            android:icon="@drawable/mi_calculator_icon"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="cz.mintos.launcher.calculator"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".SettingsActivity"
+            android:label="Home screen"
+            android:icon="@drawable/ai_settings"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="cz.mintos.launcher.settings"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden">
+        </activity>
+        <activity
+            android:name=".WeatherActivity"
+            android:label="Weather"
+            android:icon="@drawable/ai_weather"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="cz.mintos.launcher.weather"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".CheckActivity"
+            android:label="Check"
+            android:icon="@drawable/ai_check"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="cz.mintos.launcher.check"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".CalendarActivity"
+            android:label="Calendar"
+            android:icon="@drawable/ai_calendar"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="cz.mintos.launcher.calendar"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".MusicActivity"
+            android:label="Music"
+            android:icon="@drawable/ai_music"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="cz.mintos.launcher.music"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".TrashActivity"
+            android:label="Trash"
+            android:icon="@drawable/ai_trash"
+            android:exported="false"
+            android:launchMode="standard"
+            android:taskAffinity="cz.mintos.launcher.files"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden" />
+        <activity
+            android:name=".DocActivity"
+            android:label="Document"
+            android:icon="@drawable/ai_document"
+            android:exported="false"
+            android:launchMode="standard"
+            android:taskAffinity="cz.mintos.launcher.doc"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden" />
+
+        <service
+            android:name=".MusicService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
         <service
             android:name=".NotifService"
             android:exported="true"
-            android:label="mintUI"
+            android:label="mintUI notification dots"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
-        <receiver
-            android:name=".InstallReceiver"
-            android:exported="false" />
-            <receiver android:name=".MusicControlReceiver" android:exported="false" />
+        <provider
+            android:name=".FilesProvider"
+            android:authorities="cz.mintos.launcher.files"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+        <receiver android:name=".InstallReceiver" android:exported="false" />
+        <receiver android:name=".MusicControlReceiver" android:exported="false" />
     </application>
 </manifest>

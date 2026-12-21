@@ -1,5 +1,17 @@
 [
   {
+    "versionCode": 17,
+    "versionName": "5.0-rework.1",
+    "date": "2026-12-21",
+    "notes": [
+      "Reworked for MintOS 27 Mobile: the home screen works with Android's own app list, shortcuts and tasks",
+      "Each built-in app opens in its own task, so Back, Home and Recents work as on any Android phone",
+      "Still blur: the wallpaper is blurred once and shows behind the glass, without slowing the phone down",
+      "Icons from the MintOS design sheet, and the phone layout only",
+      "Music keeps playing in the background, and updates now come from the MintOS Updater"
+    ]
+  },
+  {
     "versionCode": 16,
     "versionName": "5.0 beta 1",
     "date": "2026-12-21",

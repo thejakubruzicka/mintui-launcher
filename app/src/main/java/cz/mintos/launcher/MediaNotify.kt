@@ -22,7 +22,7 @@ object MediaNotify {
     const val ACTION_TOGGLE = "cz.mintos.launcher.MUSIC_TOGGLE"
     const val ACTION_NEXT = "cz.mintos.launcher.MUSIC_NEXT"
     private const val CHANNEL = "music"
-    private const val ID = 77
+    const val ID = 77
     private var session: MediaSession? = null
 
     private fun ensure(c: Context): MediaSession {
@@ -41,12 +41,20 @@ object MediaNotify {
         return s
     }
 
-    /** Brings the session and the notification in line with the player. Cancels the notification when nothing is loaded. */
+    /** Posts the notification without a service, e.g. when Android refuses to start [MusicService] from the background. */
     fun update(c: Context) {
+        val nm = c.applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val n = build(c)
+        if (n == null) { nm.cancel(ID); return }
+        // Without the notification permission (Android 13 and later) the post is refused; the session still works.
+        try { nm.notify(ID, n) } catch (e: SecurityException) { }
+    }
+
+    /** Brings the media session in line with the player and returns its notification, or null when nothing is loaded. */
+    fun build(c: Context): Notification? {
         val app = c.applicationContext
         val nm = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val t = MusicPlayer.current
-        if (t == null) { nm.cancel(ID); return }
+        val t = MusicPlayer.current ?: return null
         val playing = MusicPlayer.playing
         val s = ensure(app)
         s.setMetadata(MediaMetadata.Builder()
@@ -76,8 +84,8 @@ object MediaNotify {
             .addAction(action(app, android.R.drawable.ic_media_previous, "Previous", ACTION_PREV))
             .addAction(action(app, if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play, if (playing) "Pause" else "Play", ACTION_TOGGLE))
             .addAction(action(app, android.R.drawable.ic_media_next, "Next", ACTION_NEXT))
-        // Without the notification permission (Android 13 and later) the post is refused; the session still works.
-        try { nm.notify(ID, builder.build()) } catch (e: SecurityException) { }
+            .setContentIntent(PendingIntent.getActivity(app, 0, Intent(app, MusicActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+        return builder.build()
     }
 
     @Suppress("DEPRECATION")

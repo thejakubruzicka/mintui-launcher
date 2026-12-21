@@ -35,12 +35,6 @@ fun ui5Date(ms: Long): String = SimpleDateFormat("d MMM, HH:mm", Locale.getDefau
 fun ui5Stamp(ms: Long): String =
     SimpleDateFormat(if (ms >= ui5DayStart()) "HH:mm" else "d MMM", Locale.getDefault()).format(Date(ms))
 
-fun readableSize(bytes: Long): String = when {
-    bytes >= 1073741824L -> String.format(Locale.US, "%.1f GB", bytes / 1073741824.0)
-    bytes >= 1048576L -> String.format(Locale.US, "%.1f MB", bytes / 1048576.0)
-    bytes >= 1024L -> String.format(Locale.US, "%.0f KB", bytes / 1024.0)
-    else -> "$bytes B"
-}
 
 fun folderCountText(f: File): String {
     val n = f.listFiles()?.count { !it.name.startsWith(".") } ?: 0
@@ -115,6 +109,7 @@ fun Context.iconFor(folder: Boolean, ext: String = ""): ImageView {
 
 /** Settings sections: an emoji for the tile and the tile's tint. */
 val SETTINGS_ICONS: Map<String, Pair<String, Int>> = mapOf(
+    "Android Settings" to ("🤖" to 0xFF3DDC84.toInt()),
     "General" to ("⚙️" to 0xFF8E8E93.toInt()),
     "Appearance" to ("🎨" to 0xFFAF52DE.toInt()),
     "Home Screen" to ("🏠" to 0xFFFF9F0A.toInt()),

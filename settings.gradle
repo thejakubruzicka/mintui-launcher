@@ -4,4 +4,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = 'MintDE-Launcher'
-include ':app'
+include ':app', ':settings', ':shell', ':updater'

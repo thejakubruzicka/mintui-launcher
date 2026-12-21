@@ -1,0 +1,13 @@
+[
+  {
+    "versionCode": 1,
+    "versionName": "27.0-alpha.1",
+    "date": "2026-12-21",
+    "notes": [
+      "The first MintOS Updater: every MintOS app has its own releases on GitHub and updates on its own",
+      "One screen for all of them: what's installed, what's new, and Update all",
+      "Checks twice a day and sends a notification when something is ready",
+      "Each download is checked against its SHA-256 and the MintOS signing key before it installs"
+    ]
+  }
+]

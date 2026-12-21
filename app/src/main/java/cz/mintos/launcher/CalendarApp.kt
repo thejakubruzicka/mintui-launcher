@@ -70,7 +70,7 @@ fun Context.calendarWindow(): View {
     val firstDow = Calendar.getInstance().firstDayOfWeek
     val names = DateFormatSymbols.getInstance(Locale.getDefault())
     val grey = 0x99888888.toInt()
-    var view = CalView.Year
+    var view = CalView.Month
     var anchor = System.currentTimeMillis()
     var refresh: () -> Unit = {}
 
@@ -83,11 +83,11 @@ fun Context.calendarWindow(): View {
     }
     fun hasAccess(): Boolean = AppAccess.has(this, Manifest.permission.READ_CALENDAR)
 
-    val title = tv("", 26f).apply { typeface = Theme.bold }
-    val sub = tv("", 12f, grey)
+    val title = tv("", 30f).apply { typeface = Theme.bold }
+    val sub = tv("", 14f, dimText)
     val body = FrameLayout(this)
-    val switchRow = LinearLayout(this).apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, dpi(10), 0, 0) }
-    val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dpi(18), dpi(14), dpi(18), dpi(14)) }
+    val switchRow = LinearLayout(this).apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, dpi(4), 0, dpi(10)) }
+    val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dpi(16), dpi(4), dpi(16), dpi(10)); setBackgroundColor(Theme.bg) }
 
     fun accessNote(): View = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
@@ -369,12 +369,21 @@ fun Context.calendarWindow(): View {
     titles.addView(title)
     titles.addView(sub)
     head.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
-    head.addView(ui5Pill("‹") { step(-1) }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dpi(6) })
-    head.addView(ui5Pill("Today") { anchor = System.currentTimeMillis(); render() }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dpi(6) })
-    head.addView(ui5Pill("›") { step(1) }, LinearLayout.LayoutParams(-2, -2))
-    root.addView(head, LinearLayout.LayoutParams(-1, -2))
-    root.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
+    val nav = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+    nav.addView(mintIconButton(R.drawable.k_back, "Previous") { step(-1) }, LinearLayout.LayoutParams(dpi(40), dpi(40)))
+    nav.addView(tv("Today", 15f, Theme.accent).apply { typeface = Theme.bold; setPadding(dpi(12), dpi(8), dpi(12), dpi(8)); foreground = ripple(); setOnClickListener { anchor = System.currentTimeMillis(); render() } })
+    nav.addView(mintIconButton(R.drawable.k_chevron, "Next") { step(1) }, LinearLayout.LayoutParams(dpi(40), dpi(40)))
+    // New events go through Android's calendar app (CalendarContract), so they sync with the phone's accounts.
+    nav.addView(mintIconButton(R.drawable.k_add, "New event", Color.WHITE, Theme.accent) {
+        val day = if (view == CalView.Day) anchor else System.currentTimeMillis()
+        try { startActivity(android.content.Intent(android.content.Intent.ACTION_INSERT, android.provider.CalendarContract.Events.CONTENT_URI)
+            .putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, day)) }
+        catch (e: Exception) { android.widget.Toast.makeText(this, "No calendar app to add events", android.widget.Toast.LENGTH_SHORT).show() }
+    }, LinearLayout.LayoutParams(dpi(40), dpi(40)).apply { marginStart = dpi(8) })
+    root.addView(nav, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END })
+    root.addView(head, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dpi(8) })
     root.addView(switchRow, LinearLayout.LayoutParams(-1, -2))
+    root.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
     AppAccess.onResult = { render() }
     render()
     return root

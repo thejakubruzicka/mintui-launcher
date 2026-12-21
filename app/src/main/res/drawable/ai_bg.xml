@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- MintOS app tile: the dark teal of the MintDE 6.0 Dock, lighter at the top -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient android:angle="270" android:startColor="#FF1F6B64" android:centerColor="#FF15504B" android:endColor="#FF0C3A37" />
+</shape>

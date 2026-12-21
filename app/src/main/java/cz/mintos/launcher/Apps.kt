@@ -164,8 +164,8 @@ fun Context.weatherWindow(prefs: SharedPreferences): View {
     val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dpi(22), dpi(18), dpi(22), dpi(22)) }
     val scroll = ScrollView(this).apply { addView(col) }
     root.addView(scroll, FrameLayout.LayoutParams(-1, -1))
-    val city = prefs.getString("wcity", "Prague") ?: "Prague"
-    val lat = prefs.getFloat("wlat", 50.0755f); val lon = prefs.getFloat("wlon", 14.4378f)
+    var city = prefs.getString("wcity", "Prague") ?: "Prague"
+    var lat = prefs.getFloat("wlat", 50.0755f); var lon = prefs.getFloat("wlon", 14.4378f)
 
     fun txt(t: String, sp: Float, alpha: Float = 1f, bold: Boolean = false) = tv(t, sp, Color.WHITE).apply {
         this.alpha = alpha; if (bold) typeface = Theme.bold
@@ -181,11 +181,19 @@ fun Context.weatherWindow(prefs: SharedPreferences): View {
         sky.set(f?.code ?: 0, f?.day ?: true)
 
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        titles.addView(txt(city, 20f, 1f, true))
-        titles.addView(txt(if (f != null) "Updated ${f.updated}" else if (failed) "Offline" else "Loading…", 12f, 0.8f))
+        val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; foreground = ripple() }
+        titles.addView(txt("$city  ▾", 30f, 1f, true))
+        titles.addView(txt(if (f != null) "Updated ${f.updated}" else if (failed) "Offline" else "Loading…", 13f, 0.8f))
+        titles.setOnClickListener { anchor ->
+            popMenu(anchor, "Choose a city", CITIES.map { c -> c.first to {
+                prefs.edit().putString("wcity", c.first).putFloat("wlat", c.second).putFloat("wlon", c.third).apply()
+                city = c.first; lat = c.second; lon = c.third
+                render(null, false); WeatherService.fetch(city, lat, lon) { res -> render(res, res == null) }
+            } })
+        }
         head.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
-        head.addView(ui5Pill("Refresh") { WeatherService.fetch(city, lat, lon) { res -> render(res, res == null) } })
+        head.addView(mintIconButton(R.drawable.k_reload, "Refresh", Color.WHITE, 0x33FFFFFF) { WeatherService.fetch(city, lat, lon) { res -> render(res, res == null) } },
+            LinearLayout.LayoutParams(dpi(42), dpi(42)))
         col.addView(head)
 
         if (f == null) {
@@ -365,83 +373,57 @@ object Checks {
 
 /** The Check app: a one-tap health check of this device and of mintUI itself. */
 fun Context.checkWindow(): View {
-    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dpi(20), dpi(18), dpi(20), dpi(22)) }
-    val scroll = ScrollView(this).apply { addView(col) }
-
-    fun render(items: List<CheckItem>?, busy: Boolean) {
+    val page = MintPage(this, "Check", "Battery, storage, memory, network, updates and mintUI itself")
+    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    var busy = false
+    fun render(items: List<CheckItem>?) {
         col.removeAllViews()
-        col.addView(tv("Check", 30f, Theme.fg).apply { typeface = Theme.bold })
-        col.addView(tv("Battery, storage, memory, network, updates and the launcher itself.", 13f, 0x99888888.toInt()))
-
         val worst = items?.maxOfOrNull { it.level.ordinal } ?: -1
         val (top, bottom) = when {
-            busy -> 0xFF4A6FA5.toInt() to 0xFF2C4670.toInt()
+            busy -> 0xFF2C5D73.toInt() to 0xFF1B3D4D.toInt()
             worst == CheckLevel.FAIL.ordinal -> 0xFFE5534B.toInt() to 0xFFB53A33.toInt()
             worst == CheckLevel.WARN.ordinal -> 0xFFF2A33A.toInt() to 0xFFD9771E.toInt()
-            items != null -> 0xFF2DB873.toInt() to 0xFF1E8F5A.toInt()
-            else -> 0xFF4A6FA5.toInt() to 0xFF2C4670.toInt()
-        }
-        val summary = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dpi(18), dpi(16), dpi(18), dpi(16))
-            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(top, bottom)).apply { cornerRadius = dpi(22).toFloat() }
+            items != null -> 0xFF1F9E7A.toInt() to 0xFF13705A.toInt()
+            else -> 0xFF2C5D73.toInt() to 0xFF1B3D4D.toInt()
         }
         val count = items?.count { it.level != CheckLevel.OK } ?: 0
-        val headline = when {
-            busy -> "Checking…"
-            items == null -> "Ready when you are"
-            count == 0 -> "Everything looks good"
-            else -> "$count thing${if (count == 1) "" else "s"} to look at"
+        val summary = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dpi(18), dpi(18), dpi(18), dpi(18))
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(top, bottom)).apply { cornerRadius = dpi(22).toFloat() }
+            addView(tv(when { busy -> "Checking…"; items == null -> "Ready when you are"; count == 0 -> "Everything looks good"; else -> "$count thing${if (count == 1) "" else "s"} to look at" }, 22f, Color.WHITE).apply { typeface = Theme.bold })
+            addView(tv(when { busy -> "This takes a few seconds."; items == null -> "Check this phone and mintUI in one go."; else -> "Checked at ${SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())}" }, 14f, Color.WHITE).apply { alpha = 0.9f; setPadding(0, dpi(4), 0, dpi(14)) })
+            addView(tv(if (items == null) "Check now" else "Check again", 15f, Color.WHITE).apply {
+                typeface = Theme.bold; setPadding(dpi(18), dpi(9), dpi(18), dpi(9)); background = round(0x33FFFFFF, 14); foreground = ripple()
+                setOnClickListener { if (!busy) { busy = true; render(null); Checks.run(this@checkWindow) { res -> busy = false; render(res) } } }
+            }, LinearLayout.LayoutParams(-2, -2))
         }
-        val subline = when {
-            busy -> "This takes a few seconds."
-            items == null -> "Tap Check now to test this device."
-            else -> "Checked at ${SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())}"
-        }
-        summary.addView(tv(headline, 22f, Color.WHITE).apply { typeface = Theme.bold })
-        summary.addView(tv(subline, 13f, Color.WHITE).apply { alpha = 0.9f; setPadding(0, dpi(4), 0, dpi(12)) })
-        summary.addView(chip(if (items == null) "Check now" else "Check again") { if (!busy) { render(null, true); Checks.run(this) { res -> render(res, false) } } },
-            LinearLayout.LayoutParams(-2, -2))
-        col.addView(summary, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dpi(16) })
-
-        items?.forEach { item ->
-            val color = when (item.level) {
-                CheckLevel.OK -> 0xFF2DB873.toInt()
-                CheckLevel.WARN -> 0xFFF2A33A.toInt()
-                CheckLevel.FAIL -> 0xFFE5534B.toInt()
+        col.addView(summary, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dpi(4) })
+        if (items != null) {
+            val g = MintGroup(this, "Results")
+            for (item in items) {
+                val color = when (item.level) { CheckLevel.OK -> 0xFF2DB873.toInt(); CheckLevel.WARN -> 0xFFF2A33A.toInt(); CheckLevel.FAIL -> 0xFFE5534B.toInt() }
+                g.add(mintRow(item.title, item.detail, trailing = View(this).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) } }
+                    .also { it.layoutParams = LinearLayout.LayoutParams(dpi(12), dpi(12)).apply { marginStart = dpi(10) } }))
             }
-            val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dpi(14), dpi(12), dpi(14), dpi(12)); background = round(Theme.card, 14) }
-            row.addView(View(this).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) } },
-                LinearLayout.LayoutParams(dpi(12), dpi(12)).apply { marginEnd = dpi(12) })
-            val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            texts.addView(tv(item.title, 15f).apply { typeface = Theme.bold })
-            texts.addView(tv(item.detail, 12f, 0x99888888.toInt()))
-            row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
-            col.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dpi(8) })
+            col.addView(g)
         }
     }
-
-    render(null, false)
-    return scroll
+    page.action(R.drawable.k_reload, "Check again") { if (!busy) { busy = true; render(null); Checks.run(this) { res -> busy = false; render(res) } } }
+    page.scrolling(col)
+    render(null)
+    return page
 }
 
 // ------------------------------------------------------------------ Home screen settings
 
-/** Settings > Home Screen: layout presets, icon size and shape, names, widgets. Changes apply at once. */
+/** Settings > Home Screen: icon size, names, widgets. mintUI has one layout, the phone one. Changes apply at once. */
 fun Context.homeSettings(prefs: SharedPreferences, onChange: () -> Unit, rerender: () -> Unit): View {
     val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     fun add(v: View) = col.addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dpi(8) })
     fun save(edit: SharedPreferences.Editor.() -> Unit) { prefs.edit().apply(edit).apply(); onChange() }
 
-    add(row("Layout", "Auto follows the screen. Tablet, Phone and Desktop set the grid.").also {
-        it.addView(segmented(listOf("Auto", "Tablet", "Phone", "Desktop"), prefs.getInt("layout", 0)) { i ->
-            save { putInt("layout", i) }; rerender() })
-    })
     add(sliderRow("Icon size", 40, (prefs.getInt("homeIcon", 0).takeIf { it > 0 } ?: 64) - 48) { p ->
         save { putInt("homeIcon", 48 + p) } })
-    add(row("Icon shape", "Shape of app icons").also {
-        it.addView(segmented(listOf("Squircle", "Circle", "Rounded"), prefs.getInt("iconShape", 0)) { i ->
-            Theme.iconShape = i; save { putInt("iconShape", i) }; rerender() })
-    })
     add(row("App names", "Show names under the home icons").also {
         it.addView(GSwitch(this, prefs.getBoolean("labels", true)) { on -> save { putBoolean("labels", on) } })
     })
@@ -515,11 +497,17 @@ fun Context.calculatorWindow(): View {
     var lastExpr = ""
     var error: String? = null
 
-    val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dpi(14), dpi(12), dpi(14), dpi(14)); setBackgroundColor(0xFF1C1C1E.toInt()) }
-    val tape = tv("", 15f, Color.WHITE).apply { gravity = Gravity.END; alpha = 0.6f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.START }
-    val shown = tv("0", 46f, Color.WHITE).apply { gravity = Gravity.END; typeface = Theme.bold; maxLines = 1 }
-    root.addView(tape, LinearLayout.LayoutParams(-1, -2))
-    root.addView(shown, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dpi(6) })
+    // The keypad fills the screen below the display; keys follow the MintOS Calculator icon (orange operators).
+    val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dpi(12), dpi(8), dpi(12), dpi(12)); setBackgroundColor(Theme.bg) }
+    val tape = tv("", 20f, dimText).apply { gravity = Gravity.END; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.START }
+    val shown = tv("0", 72f, Theme.fg).apply {
+        gravity = Gravity.END or Gravity.BOTTOM; typeface = android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL); maxLines = 1
+        setAutoSizeTextTypeUniformWithConfiguration(30, 76, 2, android.util.TypedValue.COMPLEX_UNIT_SP)
+    }
+    val display = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.BOTTOM; setPadding(dpi(12), 0, dpi(12), dpi(14)) }
+    display.addView(tape, LinearLayout.LayoutParams(-1, -2))
+    display.addView(shown, LinearLayout.LayoutParams(-1, dpi(92)))
+    root.addView(display, LinearLayout.LayoutParams(-1, 0, 1.5f))
 
     fun isOp(t: String) = t == "+" || t == "−" || t == "×" || t == "÷"
     fun isValue(t: String) = t.toDoubleOrNull() != null || t == ")"
@@ -615,10 +603,14 @@ fun Context.calculatorWindow(): View {
     }
     fun key(label: String): TextView {
         val fn = label == "C" || label == "±" || label == "%" || label == "⌫" || label == "(" || label == ")"
-        return tv(label, 22f, if (fn && !isOp(label)) Color.BLACK else Color.WHITE).apply {
-            gravity = Gravity.CENTER
-            background = round(when { isOp(label) || label == "=" -> Theme.accent; fn -> 0xFFA5A5A5.toInt(); else -> 0xFF333333.toInt() }, 20)
-            setOnClickListener { UISounds.play("tap"); press(label); render() }
+        val op = isOp(label) || label == "="
+        val digitBg = if (Theme.dark) 0xFF1E2927.toInt() else 0xFFFFFFFF.toInt()
+        val fnBg = if (Theme.dark) 0xFF2E3B38.toInt() else 0xFFDCE4E1.toInt()
+        return tv(label, 28f, if (op) Color.WHITE else Theme.fg).apply {
+            gravity = Gravity.CENTER; typeface = if (op || fn) Theme.bold else Theme.reg
+            background = round(when { op -> 0xFFFF8A1F.toInt(); fn -> fnBg; else -> digitBg }, 24)
+            foreground = ripple()
+            setOnClickListener { UISounds.play("tap"); performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP); press(label); render() }
         }
     }
     val grid = listOf(
@@ -631,64 +623,14 @@ fun Context.calculatorWindow(): View {
     for (r in grid) {
         root.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            for (k in r) addView(key(k), LinearLayout.LayoutParams(0, dpi(60), 1f).apply { setMargins(dpi(4), dpi(4), dpi(4), dpi(4)) })
-        }, LinearLayout.LayoutParams(-1, -2))
+            for (k in r) addView(key(k), LinearLayout.LayoutParams(0, -1, 1f).apply { setMargins(dpi(5), dpi(5), dpi(5), dpi(5)) })
+        }, LinearLayout.LayoutParams(-1, 0, 1f))
     }
     root.addView(LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
-        addView(key("⌫"), LinearLayout.LayoutParams(0, dpi(60), 1f).apply { setMargins(dpi(4), dpi(4), dpi(4), dpi(4)) })
-        addView(key("="), LinearLayout.LayoutParams(0, dpi(60), 3f).apply { setMargins(dpi(4), dpi(4), dpi(4), dpi(4)) })
-    }, LinearLayout.LayoutParams(-1, -2))
+        addView(key("⌫"), LinearLayout.LayoutParams(0, -1, 1f).apply { setMargins(dpi(5), dpi(5), dpi(5), dpi(5)) })
+        addView(key("="), LinearLayout.LayoutParams(0, -1, 3f).apply { setMargins(dpi(5), dpi(5), dpi(5), dpi(5)) })
+    }, LinearLayout.LayoutParams(-1, 0, 1f))
     render()
     return root
-}
-
-// ------------------------------------------------------------------ UI sounds (UI 5.0)
-
-/** Short system-style sounds, synthesised at start-up. Off by default; Settings > Sound turns them on. */
-object UISounds {
-    @Volatile var enabled = false
-    private const val RATE = 22050
-    private val tracks = HashMap<String, android.media.AudioTrack>()
-    private var app: Context? = null
-
-    /** A sine tone whose pitch glides from [f0] to [f1], with a quick attack and an exponential decay. */
-    private fun tone(ms: Int, f0: Double, f1: Double, decay: Double): ShortArray {
-        val n = RATE * ms / 1000
-        val out = ShortArray(n)
-        var phase = 0.0
-        for (i in 0 until n) {
-            val f = f0 + (f1 - f0) * i / n
-            phase += 2 * Math.PI * f / RATE
-            val env = Math.exp(-decay * i / RATE) * minOf(1.0, i / 90.0)
-            out[i] = (Math.sin(phase) * env * 0.3 * Short.MAX_VALUE).toInt().toShort()
-        }
-        return out
-    }
-
-    private fun make(samples: ShortArray): android.media.AudioTrack {
-        val t = android.media.AudioTrack(android.media.AudioManager.STREAM_SYSTEM, RATE, android.media.AudioFormat.CHANNEL_OUT_MONO,
-            android.media.AudioFormat.ENCODING_PCM_16BIT, samples.size * 2, android.media.AudioTrack.MODE_STATIC)
-        t.write(samples, 0, samples.size)
-        return t
-    }
-
-    fun init(ctx: Context) {
-        app = ctx.applicationContext
-        if (tracks.isNotEmpty()) return
-        try {
-            tracks["tap"] = make(tone(22, 1500.0, 1500.0, 180.0))
-            tracks["open"] = make(tone(140, 620.0, 980.0, 22.0))
-            tracks["toggle"] = make(tone(30, 1100.0, 1100.0, 120.0))
-        } catch (e: Exception) { tracks.clear() }
-    }
-
-    fun play(name: String) {
-        if (!enabled) return
-        val c = app ?: return
-        val am = c.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
-        if (am.ringerMode != android.media.AudioManager.RINGER_MODE_NORMAL) return
-        val t = tracks[name] ?: return
-        try { t.stop(); t.setPlaybackHeadPosition(0); t.play() } catch (e: Exception) { }
-    }
 }

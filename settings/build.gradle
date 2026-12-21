@@ -1,0 +1,23 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+// MintOS Settings: replaces Android's Settings app on MintOS 27 Mobile. Shares the MintOS kit (../shared) with mintUI.
+android {
+    namespace 'cz.mintos.launcher'          // the shared kit's package, so its R resolves; the app id is its own
+    compileSdk 34
+    defaultConfig {
+        applicationId 'cz.mintos.settings'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '27.0-alpha.1'
+    }
+    sourceSets { main { java.srcDirs += '../shared/java'; res.srcDirs += '../shared/res' } }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    kotlinOptions { jvmTarget = '1.8' }
+}
+apply from: '../mintos-signing.gradle'

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_description">MintOS Shell draws the MintOS notification shade, Quick Settings, notification pop-ups and lock screen. It reads no screen content.</string>
+</resources>

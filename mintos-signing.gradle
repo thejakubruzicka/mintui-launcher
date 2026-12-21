@@ -1,0 +1,23 @@
+// MintOS app signing, shared by the MintOS apps (mintUI on MintOS, Settings, Shell, Updater).
+// Every MintOS app is signed with the MintOS app key, so a GitHub release installs over the copy in the Mint layer.
+// CI: MINTOS_KEYSTORE and the MINTOS_* passwords come from repository secrets (.github/workflows/release-mintos.yml).
+// Mac: mint-layer/build-apps.sh passes -PmintosKeystore=... from mint-layer/keys/mintos-apps.properties.
+// Without a key, release builds stay unsigned and debug builds use the debug key. Never commit the key or its passwords.
+def mintosKs = System.getenv('MINTOS_KEYSTORE') ?: project.findProperty('mintosKeystore')
+android {
+    signingConfigs {
+        mintos {
+            if (mintosKs) {
+                storeFile file(mintosKs)
+                storePassword System.getenv('MINTOS_STORE_PASSWORD') ?: project.findProperty('mintosStorePassword')
+                keyAlias System.getenv('MINTOS_KEY_ALIAS') ?: project.findProperty('mintosKeyAlias')
+                keyPassword System.getenv('MINTOS_KEY_PASSWORD') ?: project.findProperty('mintosKeyPassword')
+            }
+        }
+    }
+    buildTypes {
+        // Debug builds use the MintOS key too when it is given, so `adb install -r` works over the system copy
+        release { if (mintosKs) signingConfig signingConfigs.mintos }
+        debug { if (mintosKs) signingConfig signingConfigs.mintos }
+    }
+}

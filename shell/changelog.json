@@ -1,0 +1,10 @@
+[
+  {
+    "versionCode": 1,
+    "versionName": "27.0-alpha.1",
+    "date": "2026-12-21",
+    "notes": [
+      "The first MintOS Shell: MintOS notification shade with Quick Settings, notification pop-ups and lock screen"
+    ]
+  }
+]
