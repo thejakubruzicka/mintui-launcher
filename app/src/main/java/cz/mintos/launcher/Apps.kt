@@ -44,6 +44,8 @@ data class Forecast(
 /** Open-Meteo forecast (no account, no key). Only the chosen city's coordinates are sent. */
 object WeatherService {
     @Volatile var last: Forecast? = null
+    /** Current US air quality index for the chosen city. Null until it has been read. */
+    @Volatile var aqi: Int? = null
     private val main = Handler(Looper.getMainLooper())
 
     private fun url(lat: Float, lon: Float) = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
@@ -56,6 +58,14 @@ object WeatherService {
             val f = try { parse(city, read(url(lat, lon))) } catch (e: Exception) { null }
             if (f != null) last = f
             main.post { done(f) }
+        }.start()
+    }
+
+    /** Reads the air quality for the city (Open-Meteo, no key). Only the city's coordinates are sent. */
+    fun airQuality(lat: Float, lon: Float, done: () -> Unit) {
+        Thread {
+            aqi = try { read("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=$lat&longitude=$lon&current=us_aqi").getJSONObject("current").getInt("us_aqi") } catch (e: Exception) { null }
+            main.post { done() }
         }.start()
     }
 
@@ -76,7 +86,7 @@ object WeatherService {
         val hours = ArrayList<HourForecast>()
         for (i in 0 until ht.length()) {
             val t = ht.getString(i)
-            if (t >= nowHour && hours.size < 12) hours.add(HourForecast(t.substring(11, 16), r(htemp.getDouble(i)), hcode.getInt(i)))
+            if (t >= nowHour && hours.size < 24) hours.add(HourForecast(t.substring(11, 16), r(htemp.getDouble(i)), hcode.getInt(i)))
         }
         val d = j.getJSONObject("daily")
         val dt = d.getJSONArray("time"); val dc = d.getJSONArray("weather_code")
@@ -121,7 +131,7 @@ fun wxText(code: Int): String = when (code) {
 fun skyColors(code: Int, day: Boolean): IntArray = when {
     !day -> intArrayOf(0xFF1A1F4A.toInt(), 0xFF080B22.toInt())
     code == 0 || code == 1 -> intArrayOf(0xFF2F7FE0.toInt(), 0xFF8CCBFF.toInt())
-    code == 2 || code == 3 -> intArrayOf(0xFF5F7FA3.toInt(), 0xFFB8C9DB.toInt())
+    code == 2 || code == 3 -> intArrayOf(0xFF34346E.toInt(), 0xFFB08CC8.toInt())
     code == 45 || code == 48 -> intArrayOf(0xFF7E8A96.toInt(), 0xFFC4CCD4.toInt())
     code in 51..67 || code in 80..82 -> intArrayOf(0xFF37506E.toInt(), 0xFF7C97B5.toInt())
     code in 71..77 || code == 85 || code == 86 -> intArrayOf(0xFF7D92AB.toInt(), 0xFFD3DEEC.toInt())
@@ -152,7 +162,8 @@ fun Context.weatherWindow(prefs: SharedPreferences): View {
     val sky = WeatherSky(this)
     root.addView(sky, FrameLayout.LayoutParams(-1, -1))
     val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dpi(22), dpi(18), dpi(22), dpi(22)) }
-    root.addView(ScrollView(this).apply { addView(col) }, FrameLayout.LayoutParams(-1, -1))
+    val scroll = ScrollView(this).apply { addView(col) }
+    root.addView(scroll, FrameLayout.LayoutParams(-1, -1))
     val city = prefs.getString("wcity", "Prague") ?: "Prague"
     val lat = prefs.getFloat("wlat", 50.0755f); val lon = prefs.getFloat("wlon", 14.4378f)
 
@@ -161,6 +172,7 @@ fun Context.weatherWindow(prefs: SharedPreferences): View {
     }
     fun glassCard() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dpi(16), dpi(14), dpi(16), dpi(14)); glass(22, 0x33FFFFFF) }
     fun gap(v: View, top: Int = 12) = col.addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dpi(top) })
+    var detailsAnchor: View? = null
 
     fun render(f: Forecast?, failed: Boolean) {
         col.removeAllViews()
@@ -183,16 +195,24 @@ fun Context.weatherWindow(prefs: SharedPreferences): View {
         }
 
         col.addView(txt("${f.temp}°", 132f).apply { typeface = android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL); setPadding(0, dpi(2), 0, 0) })
-        col.addView(txt("${wxEmoji(f.code, f.day)}  ${wxText(f.code)}", 22f, 1f, true))
         val today = f.days.firstOrNull()
-        col.addView(txt(buildString {
-            if (today != null) append("H:${today.hi}°  L:${today.lo}°  ·  ")
-            append("Feels like ${f.feels}°")
-        }, 15f, 0.9f))
+        col.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(txt(wxText(f.code), 24f, 1f, true))
+            if (today != null) addView(txt("   ${today.hi}°/${today.lo}°", 24f, 0.85f))
+        }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dpi(4) })
+        WeatherService.aqi?.let { aqi ->
+            col.addView(LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dpi(12), dpi(6), dpi(14), dpi(6))
+                glass(16, 0x33FFFFFF)
+                addView(txt("🍃  AQI $aqi", 13f, 1f, true))
+            }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dpi(10) })
+        }
 
         if (f.hours.isNotEmpty()) {
             val hc = glassCard()
-            hc.addView(txt("Next 12 hours", 13f, 0.9f, true))
+            hc.addView(txt("24-hour forecast", 13f, 0.9f, true))
             val strip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dpi(8), 0, 0) }
             for (hr in f.hours) strip.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dpi(9), 0, dpi(9), 0)
@@ -204,7 +224,11 @@ fun Context.weatherWindow(prefs: SharedPreferences): View {
 
         if (f.days.isNotEmpty()) {
             val wc = glassCard()
-            wc.addView(txt("7-day forecast", 13f, 0.9f, true))
+            wc.addView(LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(txt("7-day forecast", 13f, 0.9f, true), LinearLayout.LayoutParams(0, -2, 1f))
+                addView(txt("More details  ›", 13f, 0.7f).apply { setOnClickListener { scroll.smoothScrollTo(0, detailsAnchor?.top ?: 0) } })
+            })
             val wMin = f.days.minOf { it.lo }; val wMax = f.days.maxOf { it.hi }
             val todayIso = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
             for (d in f.days) {
@@ -223,6 +247,7 @@ fun Context.weatherWindow(prefs: SharedPreferences): View {
             gap(wc)
         }
 
+        detailsAnchor = View(this).also { col.addView(it, LinearLayout.LayoutParams(-1, 0)) }
         fun detail(label: String, value: String) = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dpi(16), dpi(14), dpi(16), dpi(14)); glass(20, 0x33FFFFFF)
             addView(txt(label, 12f, 0.8f, true)); addView(txt(value, 24f, 1f, false).apply { typeface = Theme.reg; setPadding(0, dpi(4), 0, 0) })
@@ -237,11 +262,12 @@ fun Context.weatherWindow(prefs: SharedPreferences): View {
             line.addView(right, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dpi(6) })
             gap(line, 10)
         }
-        gap(txt("Weather data by Open-Meteo.com", 11f, 0.7f), 14)
+        gap(txt("Weather and air quality data by Open-Meteo.com", 11f, 0.7f), 14)
     }
 
     render(WeatherService.last?.takeIf { it.city == city }, false)
     WeatherService.fetch(city, lat, lon) { render(it, it == null) }
+    WeatherService.airQuality(lat, lon) { render(WeatherService.last?.takeIf { it.city == city }, false) }
     return root
 }
 

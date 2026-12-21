@@ -1,5 +1,26 @@
 [
   {
+    "versionCode": 15,
+    "versionName": "5.0 alpha 3",
+    "date": "2026-12-21",
+    "notes": [
+      "Alpha for testing. Replies and live notifications still need a test on a device",
+      "Apps open full screen: no title bar and no window controls. Multitasking > Windows brings back floating windows with controls",
+      "Window controls are round glass buttons (minimise, maximise, close) instead of the traffic-light dots",
+      "Widget panel from the dock: weather, now playing, the latest note, today, and battery and storage",
+      "Weather: moving clouds, the condition with today's high and low, an air quality pill, 24 hours of forecast, and More details",
+      "Ongoing notifications (music, timers, navigation) keep the island open while they last (needs notification access)",
+      "Glass blurs what is really behind it, live: the wallpaper, the home screen and the open windows follow as you touch and scroll",
+      "Music shows that it is playing: animated bars in the top bar, a pill over full-screen apps, the widget panel, the list and the shade",
+      "Media controls: the song appears on the lock screen and in the notification shade, with Previous, Play or Pause, and Next",
+      "Notification shade: apps are grouped, two notifications each with more on demand, newest first",
+      "Swipe a notification sideways to clear it, on the phone too; tap it to open its app",
+      "A card in the shade explains when notification access or Autostart is missing",
+      "Home screen swipes no longer stick after the first touch",
+      "Built-in app icons are redrawn as one family"
+    ]
+  },
+  {
     "versionCode": 13,
     "versionName": "5.0",
     "date": "2026-12-20",

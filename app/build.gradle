@@ -9,8 +9,8 @@ android {
         applicationId 'cz.mintos.launcher'
         minSdk 21
         targetSdk 34
-        versionCode 13
-        versionName '5.0'
+        versionCode 15
+        versionName '5.0 alpha 3'
         // Where the Software Update page looks for new versions. Set `updateUrl` in gradle.properties, or pass -PupdateUrl=...
         buildConfigField 'String', 'UPDATE_URL', "\"${project.findProperty('updateUrl') ?: ''}\""
         // Preview channel: the newest builds, published as a GitHub pre-release. Set `previewUrl` in gradle.properties, or pass -PpreviewUrl=...

@@ -73,22 +73,27 @@ class MWindow(private val c: Context, val title: String, body: View, private val
     private val bar = LinearLayout(c)
     private val foot = LinearLayout(c)
     private val titleTv = c.tv(title, 15f)
-    private val dotViews = ArrayList<View>()
-    private val dotColors = intArrayOf(0xFFFF5F57.toInt(), 0xFFFEBC2E.toInt(), 0xFF28C840.toInt())
-    private var armed = false
+    private val controlViews = ArrayList<TextView>()
+    /** In Full Screen mode an app has no title bar, no window controls and no rounded frame. */
+    private val fullscreen = Theme.mt == 0
     val isMax: Boolean get() = saved != null && (layoutParams as? FrameLayout.LayoutParams)?.width == -1
 
     init {
         orientation = VERTICAL; elevation = c.dpi(24).toFloat(); clipToOutline = true
         bar.gravity = Gravity.CENTER_VERTICAL; bar.setPadding(c.dpi(16), c.dpi(10), c.dpi(16), c.dpi(10))
-        val acts = listOf<() -> Unit>({ closeAnim() }, { minimize() }, { zoom() })
-        for (i in 0..2) {
-            val v = View(c); dotViews.add(v)
-            v.setOnClickListener { if (armed) { disarm(); acts[i]() } else arm() }
-            bar.addView(v, LayoutParams(c.dpi(14), c.dpi(14)).apply { marginEnd = c.dpi(8) })
-        }
         titleTv.gravity = Gravity.CENTER; titleTv.typeface = Theme.bold
-        bar.addView(titleTv, LayoutParams(0, -2, 1f)); bar.addView(View(c), LayoutParams(c.dpi(66), 1))
+        bar.addView(View(c), LayoutParams(c.dpi(94), 1))
+        bar.addView(titleTv, LayoutParams(0, -2, 1f))
+        // HyperOS-style window controls: round glass buttons on the right, not traffic lights.
+        for ((glyph, act) in listOf<Pair<String, () -> Unit>>("–" to { minimize() }, "□" to { zoom() }, "×" to { closeAnim() })) {
+            val b = c.tv(glyph, 15f).apply {
+                gravity = Gravity.CENTER; typeface = Theme.bold
+                background = c.round(0x33888888, 13)
+                setOnClickListener { UISounds.play("tap"); act() }
+            }
+            controlViews.add(b)
+            bar.addView(b, LayoutParams(c.dpi(26), c.dpi(26)).apply { marginStart = c.dpi(8) })
+        }
         var dx = 0f; var dy = 0f; var sx = 0f; var sy = 0f
         bar.setOnTouchListener { _, e ->
             if (saved != null) return@setOnTouchListener false
@@ -115,22 +120,23 @@ class MWindow(private val c: Context, val title: String, body: View, private val
         foot.gravity = Gravity.END
         foot.addView(grip, LayoutParams(c.dpi(22), c.dpi(5)).apply { setMargins(0, c.dpi(4), c.dpi(10), c.dpi(5)) })
         addView(bar, LayoutParams(-1, -2))
-        addView(View(c).apply { setBackgroundColor(0x22888888) }, LayoutParams(-1, 1))
+        val divider = View(c).apply { setBackgroundColor(0x22888888) }
+        addView(divider, LayoutParams(-1, 1))
         addView(body, LayoutParams(-1, 0, 1f))
         addView(foot, LayoutParams(-1, -2))
-        applyTheme(); disarm()
+        applyTheme()
+        if (fullscreen) { bar.visibility = GONE; foot.visibility = GONE; divider.visibility = GONE }
     }
 
     fun applyTheme() {
-        if (Theme.glassWin) glass(20, (Theme.bg and 0xFFFFFF) or 0xD8000000.toInt()) else background = c.round(Theme.bg, 20)
+        if (fullscreen) { background = c.round(Theme.bg, 0); elevation = 0f }
+        else if (Theme.glassWin) glass(20, (Theme.bg and 0xFFFFFF) or 0xD8000000.toInt()) else background = c.round(Theme.bg, 20)
         val t = if (Theme.glassWin) 0 else Theme.bg
-        bar.setBackgroundColor(t); foot.setBackgroundColor(t); titleTv.setTextColor(Theme.fg)
+        bar.setBackgroundColor(t); foot.setBackgroundColor(t); titleTv.setTextColor(Theme.fg); controlViews.forEach { it.setTextColor(Theme.fg) }
     }
 
     fun swapBody(v: View) { removeViewAt(2); addView(v, 2, LayoutParams(-1, 0, 1f)) }
 
-    private fun arm() { armed = true; for (i in 0..2) dotViews[i].background = c.round(dotColors[i], 7); postDelayed({ disarm() }, 4000) }
-    private fun disarm() { armed = false; for (v in dotViews) v.background = c.round(0x66888888, 7) }
 
     fun closeAnim() {
         animate().alpha(0f).scaleX(0.9f).scaleY(0.9f).setDuration(if (Theme.reduce) 0L else 140L).withEndAction { (parent as? ViewGroup)?.removeView(this); Theme.onWins?.invoke() }.start()
@@ -170,7 +176,7 @@ class MWindow(private val c: Context, val title: String, body: View, private val
         val s = saved
         if (s == null) {
             saved = floatArrayOf(lp.width.toFloat(), lp.height.toFloat(), translationX, translationY)
-            lp.width = -1; lp.height = -1; lp.topMargin = c.dpi(28); lp.bottomMargin = 0; translationX = 0f; translationY = 0f
+            lp.width = -1; lp.height = -1; lp.topMargin = if (fullscreen) 0 else c.dpi(28); lp.bottomMargin = 0; translationX = 0f; translationY = 0f
         } else {
             lp.width = s[0].toInt(); lp.height = s[1].toInt(); lp.topMargin = 0; lp.bottomMargin = 0
             translationX = s[2]; translationY = s[3]; saved = null
@@ -741,7 +747,7 @@ class Suite(private val ctx: Context, private val layer: FrameLayout, private va
                         (ctx as? android.app.Activity)?.window?.let { if (on) it.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else it.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) } }))
                 }
                 "Multitasking" -> {
-                    add(ctx.row("mintUI apps", "How apps open").also { it.addView(ctx.segmented(listOf("Full Screen", "Windows"), Theme.mt) { i ->
+                    add(ctx.row("mintUI apps", "Full Screen: no title bar or controls. Windows: floating windows with controls").also { it.addView(ctx.segmented(listOf("Full Screen", "Windows"), Theme.mt) { i ->
                         Theme.mt = i; prefs.edit().putInt("mt", i).apply(); Theme.onWins?.invoke(); show() }) })
                     add(ctx.row("Other apps in windows", "Opens Android apps as floating windows. Needs freeform windows on this device.",
                         GSwitch(ctx, Theme.extWin) { Theme.extWin = it; prefs.edit().putBoolean("extwin", it).apply() }))
@@ -778,7 +784,7 @@ class Suite(private val ctx: Context, private val layer: FrameLayout, private va
                 }
                 "Notifications" -> {
                     add(ctx.row("Do Not Disturb", "Silence banners", GSwitch(ctx, Notifs.dnd) { Notifs.dnd = it; prefs.edit().putBoolean("dnd", it).apply() }))
-                    add(ctx.row("Notification Center", "${Notifs.items.size} notifications", ctx.chip("Clear all") { Notifs.items.clear(); show() }))
+                    add(ctx.row("Notification Center", "${Notifs.items.size} notifications", ctx.chip("Clear all") { Notifs.clearAll(); show() }))
                     val en = (Settings.Secure.getString(ctx.contentResolver, "enabled_notification_listeners") ?: "").contains(ctx.packageName)
                     add(ctx.row("Android notifications", if (en) "Mirroring is on" else "Show notifications from your apps here",
                         ctx.chip(if (en) "Manage" else "Allow") { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }))
@@ -837,10 +843,12 @@ class Suite(private val ctx: Context, private val layer: FrameLayout, private va
 
 
 object GlassHost {
-    var src: (() -> Bitmap?)? = null
+    /** The backdrop the glass draws, set by the launcher. */
+    var backdrop: Backdrop? = null
     var overlay: FrameLayout? = null
     private val views = java.util.Collections.newSetFromMap(java.util.WeakHashMap<View, Boolean>())
     fun add(v: View) { views.add(v) }
+    fun all(): List<View> = views.toList()
     fun refresh() { views.forEach { it.invalidate() } }
 }
 
@@ -854,29 +862,41 @@ private object Grain {
     }
 }
 
+@SuppressLint("NewApi")
 class Glass(private val v: View, private val r: Float, private val tint: Int) : Drawable() {
-    private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val sat = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(1.6f) })
+    // The software backdrop has its own paint: the outline paint's colour must never leak into it.
+    private val bp = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { colorFilter = sat }
     private val gp = Paint(Paint.ANTI_ALIAS_FLAG)
     private val sheen = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val edge = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var sheenHeight = -1f
     override fun draw(c: Canvas) {
-        val b = RectF(bounds); val bm = GlassHost.src?.invoke(); val d = v.resources.displayMetrics.density
+        val bd = GlassHost.backdrop
+        if (bd?.capturing == true) return // glass is not part of the backdrop it is taken from
+        val b = RectF(bounds); val d = v.resources.displayMetrics.density
         c.save(); val path = Path(); path.addRoundRect(b, r, r, Path.Direction.CW); c.clipPath(path)
-        if (bm != null) {
-            val l = IntArray(2); v.getLocationInWindow(l); val root = v.rootView
-            p.colorFilter = sat
-            c.drawBitmap(bm, null, RectF(-l[0].toFloat(), -l[1].toFloat(), root.width - l[0].toFloat(), root.height - l[1].toFloat()), p)
-            p.colorFilter = null
+        if (bd != null && bd.usableFor(v, c)) {
+            bd.drawOn(c, v)
+        } else if (bd != null && !bd.gpu) {
+            val bm = bd.bitmap
+            if (bm != null) {
+                val l = IntArray(2); v.getLocationInWindow(l); val root = v.rootView
+                c.drawBitmap(bm, null, RectF(-l[0].toFloat(), -l[1].toFloat(), root.width - l[0].toFloat(), root.height - l[1].toFloat()), bp)
+            }
         }
         val a = (((tint ushr 24) * Theme.glassAmt).toInt()).coerceIn(0, 255)
         c.drawColor((a shl 24) or (tint and 0xFFFFFF))
         // grain and a lit top edge, so the glass reads as frosted material
         gp.shader = Grain.shader; c.drawRect(b, gp)
-        sheen.shader = LinearGradient(b.left, b.top, b.left, b.top + b.height() * 0.5f, 0x26FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)
+        if (sheenHeight != b.height()) {
+            sheenHeight = b.height()
+            sheen.shader = LinearGradient(b.left, b.top, b.left, b.top + b.height() * 0.5f, 0x26FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)
+        }
         c.drawRect(b.left, b.top, b.right, b.top + b.height() * 0.5f, sheen)
         c.restore()
-        p.style = Paint.Style.STROKE; p.strokeWidth = d; p.color = 0x33FFFFFF
-        c.drawRoundRect(b, r, r, p); p.style = Paint.Style.FILL
+        edge.style = Paint.Style.STROKE; edge.strokeWidth = d; edge.color = 0x33FFFFFF
+        c.drawRoundRect(b, r, r, edge)
     }
     override fun getOutline(o: Outline) { o.setRoundRect(bounds, r) }
     override fun setAlpha(a: Int) {}

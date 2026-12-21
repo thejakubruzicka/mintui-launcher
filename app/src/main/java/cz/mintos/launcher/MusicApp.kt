@@ -31,6 +31,10 @@ object MusicPlayer {
     var tracks: List<Track> = emptyList()
     var index = -1
     private var player: MediaPlayer? = null
+    private val listeners = ArrayList<() -> Unit>()
+    /** Calls [l] whenever playback starts, pauses, stops or changes song. */
+    fun listen(l: () -> Unit) { listeners.add(l) }
+    private fun changed() { listeners.forEach { it() } }
 
     val current: Track? get() = tracks.getOrNull(index)
     val playing: Boolean get() = try { player?.isPlaying == true } catch (e: Exception) { false }
@@ -53,6 +57,7 @@ object MusicPlayer {
         } catch (e: Exception) {
             release()
         }
+        changed()
     }
 
     fun toggle(c: Context) {
@@ -60,6 +65,7 @@ object MusicPlayer {
         if (p == null) play(c, tracks, index.coerceAtLeast(0))
         else if (p.isPlaying) p.pause()
         else p.start()
+        changed()
     }
 
     fun next(c: Context) { if (tracks.isNotEmpty()) play(c, tracks, (index + 1) % tracks.size) }
@@ -75,6 +81,7 @@ object MusicPlayer {
     fun release() {
         try { player?.release() } catch (e: Exception) { }
         player = null
+        changed()
     }
 }
 
@@ -153,7 +160,7 @@ fun Context.musicWindow(): View {
             val icon: View = if (thumb != null) ImageView(this@musicWindow).apply {
                 setImageBitmap(thumb); scaleType = ImageView.ScaleType.CENTER_CROP; clipToOutline = true; background = round(Theme.side, 8)
             } else iconFor(false, "mp3")
-            val marker = if (playingThis) tv(if (MusicPlayer.playing) "♪" else "•", 16f, Theme.accent) else null
+            val marker = if (playingThis) MusicBars(this@musicWindow).apply { set(MusicPlayer.playing) } else null
             return ui5Row(icon, t.title, t.artist + "  ·  " + musicClock(t.durationMs), marker, playingThis)
         }
     }

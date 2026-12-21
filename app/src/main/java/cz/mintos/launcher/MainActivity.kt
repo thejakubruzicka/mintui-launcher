@@ -1,5 +1,7 @@
 package cz.mintos.launcher
 
+import android.os.Build
+import android.content.pm.PackageManager
 import android.app.Activity
 import android.app.ActivityOptions
 import android.app.AlertDialog
@@ -93,6 +95,13 @@ class MainActivity : Activity() {
     private lateinit var menuTitle: TextView
     private lateinit var suite: Suite
     private lateinit var nc: LinearLayout
+    private lateinit var wp: LinearLayout
+    private lateinit var topBar: LinearLayout
+    private lateinit var backdrop: Backdrop
+    private lateinit var islandBars: MusicBars
+    private lateinit var musicPill: LinearLayout
+    private lateinit var musicPillBars: MusicBars
+    private lateinit var musicPillText: TextView
     private lateinit var switcher: FrameLayout
     private var gx = 0f
     private var gy = 0f
@@ -107,6 +116,8 @@ class MainActivity : Activity() {
     private val dots = HashMap<String, View>()
     private var magOn = false
     private lateinit var homeScroll: HorizontalScrollView
+    private var homeStartX = 0
+    private var homeStartPage = 0
     private lateinit var homePages: LinearLayout
     private lateinit var pageDots: LinearLayout
     private lateinit var searchPill: TextView
@@ -212,7 +223,7 @@ class MainActivity : Activity() {
         wave.c1 = pal.second.first; wave.c2 = pal.second.second
         wave.img = when (n) { 0 -> loadWp(R.drawable.wp_alpha); 1 -> loadWp(R.drawable.wp_j_day); 2 -> loadWp(if (Theme.dark) R.drawable.wp_dark else R.drawable.wp_light); 99 -> loadCustom(); else -> null }
         wave.dim = if (Theme.dark && Theme.dimWp) 0.32f else 0f
-        wave.rebuildBlur(); wave.invalidate(); GlassHost.refresh()
+        wave.rebuildBlur(); wave.invalidate(); GlassHost.refresh(); if (::backdrop.isInitialized) backdrop.schedule(0)
         wpChip.text = "Wallpaper: " + pal.first
         prefs.edit().putInt("wp", n).apply()
     }
@@ -238,8 +249,8 @@ class MainActivity : Activity() {
         val root = FrameLayout(this); rootLayout = root; GlassHost.overlay = root
 
         wave = Waves(this)
-        GlassHost.src = { wave.blur }; Theme.onChange = { applyPalette(wpIndex); suite.restyleAll() }; Theme.onWeather = { if (::wCity.isInitialized) loadWeather() }
-        Theme.onWins = { updateDots(); updateDock() }; Theme.onPickWp = { startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), 77) }; Theme.onShot = { screenshot() }; Theme.onLock = { lockScreen() }; Theme.onSpot = { openSpot() }
+        Theme.onChange = { applyPalette(wpIndex); suite.restyleAll() }; Theme.onWeather = { if (::wCity.isInitialized) loadWeather() }
+        Theme.onWins = { updateDots(); updateDock(); if (::backdrop.isInitialized) backdrop.touch() }; Theme.onPickWp = { startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), 77) }; Theme.onShot = { screenshot() }; Theme.onLock = { lockScreen() }; Theme.onSpot = { openSpot() }
         Theme.onDock = { iconSize = prefs.getInt("dock", 56); refreshDock(); refreshDesktop() }
         Theme.onHome = { IconStyle.clear(); refreshHome(); refreshDock() }
         Theme.onSetup = { showSetup(this, rootLayout, prefs, suite) }
@@ -259,14 +270,15 @@ class MainActivity : Activity() {
         homeScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
         homePages = LinearLayout(this)
         homeScroll.addView(homePages)
-        var startX = 0; var startPage = 0
         homeScroll.setOnTouchListener { _, e ->
             when (e.action) {
-                MotionEvent.ACTION_DOWN -> { startX = homeScroll.scrollX; startPage = Math.round(homeScroll.scrollX / maxOf(1, homeScroll.width).toFloat()); false }
+                MotionEvent.ACTION_DOWN -> false
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    val pw = maxOf(1, homeScroll.width); val delta = homeScroll.scrollX - startX
-                    val target = (startPage + (if (delta > pw * 0.12f) 1 else if (delta < -pw * 0.12f) -1 else 0)).coerceIn(0, maxOf(0, homePages.childCount - 1))
-                    homeScroll.smoothScrollTo(target * pw, 0); true
+                    val pw = maxOf(1, homeScroll.width); val delta = homeScroll.scrollX - homeStartX
+                    val target = (homeStartPage + (if (delta > pw * 0.12f) 1 else if (delta < -pw * 0.12f) -1 else 0)).coerceIn(0, maxOf(0, homePages.childCount - 1))
+                    homeScroll.onTouchEvent(e) // the scroll view ends its drag; the snap below wins over any fling
+                    homeScroll.smoothScrollTo(target * pw, 0)
+                    true
                 }
                 else -> false
             }
@@ -275,9 +287,15 @@ class MainActivity : Activity() {
         pageDots = LinearLayout(this).apply { gravity = Gravity.CENTER }
         root.addView(pageDots, FrameLayout.LayoutParams(-2, dp(14), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(164) })
         homeScroll.viewTreeObserver.addOnScrollChangedListener { val p = Math.round(homeScroll.scrollX / maxOf(1, homeScroll.width).toFloat()); if (p != curPage) { curPage = p; paintPageDots() } }
+        homeScroll.viewTreeObserver.addOnScrollChangedListener { if (::backdrop.isInitialized) backdrop.touch() }
         searchPill = label("Search", 13f).apply { gravity = Gravity.CENTER; setPadding(dp(26), dp(7), dp(26), dp(7)); glass(18, 0x44000000); setOnClickListener { openSpot() } }
         root.addView(searchPill, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(128) })
         val winLayer = FrameLayout(this); root.addView(winLayer)
+        // The glass shows the wallpaper, the home screen and the windows behind it, blurred.
+        backdrop = Backdrop(frame = { root }, sources = { listOf(wave, homePages, winLayer) })
+        backdrop.onUpdated = { GlassHost.refresh() }
+        GlassHost.backdrop = backdrop
+        root.post { backdrop.schedule(0) }
         menuTitle = label("", 13f, true)
         suite = Suite(this, winLayer, prefs, { applyPalette(it) }, { menuTitle.text = it })
 
@@ -293,9 +311,18 @@ class MainActivity : Activity() {
         islandIcon = ImageView(this).apply { setImageResource(R.drawable.logo_ui5) }
         islandText = label("", 13f, true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; maxWidth = dp(300) }
         island.addView(islandIcon, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(8) }); island.addView(islandText)
+        islandBars = MusicBars(this).apply { set(false); visibility = View.GONE }
+        island.addView(islandBars, 0, LinearLayout.LayoutParams(dp(20), dp(16)).apply { marginEnd = dp(8) })
         bar.addView(island, LinearLayout.LayoutParams(-2, -2))
         bar.addView(FrameLayout(this).apply { addView(rightPill, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL)) }, LinearLayout.LayoutParams(0, -1, 1f))
+        topBar = bar
         root.addView(bar, FrameLayout.LayoutParams(-1, dp(40), Gravity.TOP).apply { topMargin = dp(8) })
+        // A music pill for full-screen apps, where the top bar is hidden. Tapping it opens Music.
+        musicPillBars = MusicBars(this).apply { set(false) }
+        musicPillText = label("", 12f, true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; maxWidth = dp(260) }
+        musicPill = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(6), dp(14), dp(6)); glass(18, 0xDD000000.toInt()); visibility = View.GONE; setOnClickListener { suite.launch("Music") } }
+        musicPill.addView(musicPillBars, LinearLayout.LayoutParams(dp(18), dp(14)).apply { marginEnd = dp(8) }); musicPill.addView(musicPillText)
+        root.addView(musicPill, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(10) })
 
         // Dock
         dock = LinearLayout(this).apply { gravity = Gravity.CENTER }
@@ -324,6 +351,8 @@ class MainActivity : Activity() {
         root.addView(cc, FrameLayout.LayoutParams(dp(300), -2, Gravity.TOP or Gravity.END).apply { topMargin = dp(40); marginEnd = dp(12) })
         nc = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; setPadding(dp(12), dp(12), dp(12), dp(12)); glass(22, 0xAA1E2528.toInt()) }
         root.addView(nc, FrameLayout.LayoutParams(dp(340), -2, Gravity.TOP or Gravity.END).apply { topMargin = dp(40); marginEnd = dp(12) })
+        wp = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; setPadding(dp(12), dp(12), dp(12), dp(12)); glass(22, 0x661E2528.toInt()) }
+        root.addView(wp, FrameLayout.LayoutParams(dp(340), -2, Gravity.TOP or Gravity.END).apply { topMargin = dp(40); marginEnd = dp(12) })
         banner = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; setPadding(dp(14), dp(10), dp(14), dp(10)); glass(16, 0xAA1E2528.toInt()) }
         root.addView(banner, FrameLayout.LayoutParams(dp(320), -2, Gravity.TOP or Gravity.END).apply { topMargin = dp(44); marginEnd = dp(16) })
 
@@ -349,7 +378,11 @@ class MainActivity : Activity() {
         root.addView(View(this).apply { background = rounded(0xCCFFFFFF.toInt(), 3) }, FrameLayout.LayoutParams(dp(130), dp(5), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(8) })
         root.addView(pad)
         setContentView(root)
-        Notifs.listener = { t, m -> showBanner(t, m); showIsland(t, m) }
+        Notifs.listener = { e -> showBanner(e); showIsland(e.app, if (e.title.isNotEmpty()) e.title else e.message) }
+        Notifs.onChanged = { if (nc.visibility == View.VISIBLE) fillNotif(this, nc, suite.latestNote()) }
+        ensureNotificationListener()
+        Notifs.onLive = { text -> runOnUiThread { showLive(text) } }
+        MusicPlayer.listen { updateMusic(); MediaNotify.update(applicationContext) }
         if (!prefs.getBoolean("setup", false)) showSetup(this, root, prefs, suite)
         spotIn = EditText(this).apply { hint = "Spotlight Search"; setHintTextColor(0x99FFFFFF.toInt()); setTextColor(Color.WHITE); textSize = 20f; isSingleLine = true; typeface = Theme.reg
             setPadding(dp(18), dp(14), dp(18), dp(14)); background = null; addTextChangedListener(watcher { runSpot(it) }) }
@@ -440,6 +473,7 @@ class MainActivity : Activity() {
         val size = dockIconSize(p.size)
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         row.addView(tile(null, getDrawable(R.drawable.ic_launchpad), size, { goHome(); homeScroll.smoothScrollTo(0, 0) }, null))
+        row.addView(tile(null, getDrawable(R.drawable.ic_widgets), size, { toggleWidgets() }, null))
         val core = listOf("Files", "Web", "Notes", "Settings")
         for (n in suite.catalog.filter { it.first in core }) {
             val t = tile(null, getDrawable(n.second), size, { suite.launch(n.first) }, null)
@@ -505,18 +539,75 @@ class MainActivity : Activity() {
         island.postDelayed(islandHide, 4500)
     }
 
-    private fun showBanner(t: String, m: String) {
-        banner.removeAllViews()
-        banner.addView(label(t, 13f, true)); banner.addView(label(m, 12f).apply { alpha = 0.85f })
-        banner.fadeIn(); banner.removeCallbacks(hideBanner); banner.postDelayed(hideBanner, 3500)
+    /** Asks the system to connect the notification listener when access is granted but it is not running, e.g. after a restart. */
+    private fun ensureNotificationListener() {
+        if (Build.VERSION.SDK_INT >= 24 && NotifService.instance == null && hasNotificationAccess(this))
+            android.service.notification.NotificationListenerService.requestRebind(android.content.ComponentName(this, NotifService::class.java))
     }
+
+    /** The banner for a new notification: the app's icon and name, then the title and the text. Tapping it opens the app. */
+    private fun showBanner(e: NotifEntry) {
+        banner.removeAllViews()
+        banner.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            e.icon?.let { addView(ImageView(this@MainActivity).apply { setImageDrawable(it) }, LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(8) }) }
+            addView(label(e.app, 11f).apply { alpha = 0.7f }, LinearLayout.LayoutParams(0, -2, 1f))
+        })
+        banner.addView(label(if (e.title.isNotEmpty()) e.title else e.app, 13f, true))
+        if (e.message.isNotEmpty()) banner.addView(label(e.message, 12f).apply { alpha = 0.85f })
+        banner.setOnClickListener { openNotif(e); banner.removeCallbacks(hideBanner); hideBanner.run() }
+        banner.fadeIn(); banner.removeCallbacks(hideBanner); banner.postDelayed(hideBanner, 4000)
+    }
+    /** Shows the music activity: bars in the island while the top bar is up, and a pill over full-screen apps. */
+    private var notifyAsked = false
+
+    private fun updateMusic() {
+        if (!::islandBars.isInitialized || !::musicPill.isInitialized) return
+        if (MusicPlayer.playing && !notifyAsked && Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+            notifyAsked = true
+            AppAccess.ask(this, "android.permission.POST_NOTIFICATIONS", 43)
+        }
+        val t = MusicPlayer.current
+        val playing = MusicPlayer.playing
+        if (t != null && playing) Notifs.setLive("music", "${t.title}  ·  ${t.artist}") else Notifs.clearLive("music")
+        islandBars.set(playing)
+        islandBars.visibility = if (playing) View.VISIBLE else View.GONE
+        islandIcon.visibility = if (playing) View.GONE else View.VISIBLE
+        musicPillBars.set(playing)
+        musicPillText.text = t?.title ?: ""
+        val showPill = playing && dockHidden
+        if (showPill && musicPill.visibility != View.VISIBLE) musicPill.fadeIn()
+        else if (!showPill && musicPill.visibility == View.VISIBLE) musicPill.fadeOut()
+        if (::wp.isInitialized && wp.visibility == View.VISIBLE) refillWidgets()
+    }
+
+    private fun refillWidgets() {
+        fillWidgets(this, wp, suite.latestNote()) { name -> wp.fadeOut(); suite.launch(name) }
+    }
+
+    private fun toggleWidgets() {
+        nc.fadeOut(); cc.fadeOut()
+        if (wp.visibility == View.VISIBLE) { wp.fadeOut(); return }
+        refillWidgets()
+        if (WeatherService.last == null) WeatherService.fetch(prefs.getString("wcity", "Prague") ?: "Prague", prefs.getFloat("wlat", 50.0755f), prefs.getFloat("wlon", 14.4378f)) { if (wp.visibility == View.VISIBLE) refillWidgets() }
+        wp.fadeIn()
+    }
+
+    /** Ongoing notifications keep the island open with their newest text, and it folds away when none are left. */
+    private fun showLive(text: String?) {
+        if (text == null) { islandHide.run(); return }
+        island.removeCallbacks(islandHide)
+        islandText.text = text
+        island.visibility = View.VISIBLE; island.alpha = 1f
+    }
+
     private fun toggleNc() {
-        cc.fadeOut()
+        cc.fadeOut(); wp.fadeOut()
         if (nc.visibility == View.VISIBLE) { nc.fadeOut(); return }
         try { fillNotif(this, nc, suite.latestNote()); nc.fadeIn() } catch (e: Throwable) { Notifs.logOnly("Notification Center error: " + android.util.Log.getStackTraceString(e)); Toast.makeText(this, "Notification Center error (see Console)", Toast.LENGTH_LONG).show() }
     }
     private fun toggleCc() {
-        nc.fadeOut()
+        nc.fadeOut(); wp.fadeOut()
         if (cc.visibility == View.VISIBLE) { cc.fadeOut(); return }
         try { fillControl(this, cc, prefs); cc.fadeIn() } catch (e: Throwable) { Notifs.logOnly("Control Center error: " + android.util.Log.getStackTraceString(e)); Toast.makeText(this, "Control Center error (see Console)", Toast.LENGTH_LONG).show() }
     }
@@ -539,6 +630,7 @@ class MainActivity : Activity() {
 
     // The manifest handles rotation itself, so the activity is not restarted. Re-lay out what was sized from the screen.
     override fun onConfigurationChanged(newConfig: Configuration) {
+        if (::backdrop.isInitialized) backdrop.schedule(200)
         super.onConfigurationChanged(newConfig)
         refreshHome(); refreshDock(); immersive()
     }
@@ -671,7 +763,8 @@ class MainActivity : Activity() {
         val hide = Theme.mt == 0 && suite.hasMax()
         if (hide == dockHidden) return
         dockHidden = hide
-        if (hide) { dock.fadeOut(); searchPill.fadeOut(); pageDots.fadeOut() } else { dock.fadeIn(); searchPill.fadeIn(); pageDots.fadeIn() }
+        if (hide) { dock.fadeOut(); searchPill.fadeOut(); pageDots.fadeOut(); topBar.fadeOut() } else { dock.fadeIn(); searchPill.fadeIn(); pageDots.fadeIn(); topBar.fadeIn() }
+        updateMusic()
     }
 
     private fun revealDock() { dock.fadeIn(); dock.removeCallbacks(rehide); dock.postDelayed(rehide, 4000) }
@@ -717,6 +810,11 @@ class MainActivity : Activity() {
     }
 
     override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+        if (::backdrop.isInitialized) backdrop.touch()
+        if (e.actionMasked == MotionEvent.ACTION_DOWN && ::homeScroll.isInitialized) {
+            homeStartX = homeScroll.scrollX
+            homeStartPage = Math.round(homeScroll.scrollX / maxOf(1, homeScroll.width).toFloat())
+        }
         if (lock.visibility == View.VISIBLE) { if (e.action == MotionEvent.ACTION_DOWN) gy = e.rawY; if (e.action == MotionEvent.ACTION_UP && gy - e.rawY > dp(80)) lock.fadeOut(); return true }
         if (!Theme.reduce) {
             val loc = IntArray(2); dock.getLocationInWindow(loc)

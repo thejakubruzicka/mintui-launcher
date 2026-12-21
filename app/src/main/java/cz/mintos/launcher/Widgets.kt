@@ -9,7 +9,7 @@ import android.view.*
 import android.view.animation.OvershootInterpolator
 import android.widget.*
 
-object Release { const val NAME = "Ještěd"; const val VERSION = "5.0"; const val LINE = "26.x" }
+object Release { const val NAME = "Ještěd"; const val VERSION = "5.0 alpha 3"; const val LINE = "26.x" }
 
 class GSlider(c: Context, private val max: Int, p: Int, private val onChange: (Int) -> Unit) : View(c) {
     private var value = p.coerceIn(0, max)
