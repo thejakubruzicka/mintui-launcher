@@ -191,7 +191,8 @@ class Suite(private val ctx: Context, private val layer: FrameLayout, private va
     val catalog = listOf(
         "Files" to R.drawable.ic_files, "Web" to R.drawable.ic_web, "Notes" to R.drawable.ic_notes,
         "Calculator" to R.drawable.ic_calculator, "Settings" to R.drawable.ic_settings,
-        "About mintUI" to R.drawable.ic_about, "Weather" to R.drawable.ic_weather, "Check" to R.drawable.ic_check
+        "About mintUI" to R.drawable.ic_about, "Weather" to R.drawable.ic_weather, "Check" to R.drawable.ic_check,
+        "Calendar" to R.drawable.ic_calendar, "Music" to R.drawable.ic_music_app
     )
     private val wins = HashMap<String, MWindow>()
     var acct = prefs.getString("acct", "mintos") ?: "mintos"
@@ -285,6 +286,7 @@ class Suite(private val ctx: Context, private val layer: FrameLayout, private va
     fun closeWin(k: String) { wins[k]?.let { (it.parent as? ViewGroup)?.removeView(it); Theme.onWins?.invoke() } }
 
     private fun open(key: String, title: String, w: Int, h: Int, mk: () -> View) {
+        UISounds.play("open")
         val e = wins[key]
         if (e != null && e.parent != null) { e.restore(); onFocus(title); return }
         val ww = minOf(ctx.dpi(w), ctx.resources.displayMetrics.widthPixels - ctx.dpi(24))
@@ -305,6 +307,8 @@ class Suite(private val ctx: Context, private val layer: FrameLayout, private va
         "Settings" -> open("Settings", "Settings", 660, 430) { settings() }
         "Weather" -> open("Weather", "Weather", 760, 600) { ctx.weatherWindow(prefs) }
         "Check" -> open("Check", "Check", 620, 560) { ctx.checkWindow() }
+        "Calendar" -> open("Calendar", "Calendar", 760, 600) { ctx.calendarWindow() }
+        "Music" -> open("Music", "Music", 760, 600) { ctx.musicWindow() }
         "Calculator" -> open("Calculator", "Calculator", 300, 440) { calc() }
         "About mintUI" -> open("About", "About mintUI", 420, 300) { page({ "mintUI for Android ${Release.VERSION}\nRelease   ${Release.NAME} (${Release.LINE})\nAccount   $acct\nFont      Inter (SIL Open Font License)\nDevice    ${Build.MANUFACTURER} ${Build.MODEL}\nAndroid   ${Build.VERSION.RELEASE}" }) }        "Trash" -> open("Trash", "Trash", 440, 340) { trash() }
         else -> Unit
@@ -334,41 +338,7 @@ class Suite(private val ctx: Context, private val layer: FrameLayout, private va
         col.addView(top); col.addView(list, LinearLayout.LayoutParams(-1, 0, 1f)); show(); return col
     }
 
-    private fun calc(): View {
-        var acc = 0.0; var op = ""; var cur = "0"; var fresh = true
-        val disp = ctx.tv("0", 40f, Color.WHITE).apply { gravity = Gravity.END; setPadding(ctx.dpi(16), ctx.dpi(14), ctx.dpi(16), ctx.dpi(6)) }
-        fun fmt(d: Double) = if (d == Math.floor(d) && Math.abs(d) < 1e12) d.toLong().toString() else d.toString()
-        fun calcNow() {
-            val v = cur.toDoubleOrNull() ?: 0.0
-            acc = when (op) { "+" -> acc + v; "-" -> acc - v; "×" -> acc * v; "÷" -> if (v == 0.0) Double.NaN else acc / v; else -> v }
-            cur = fmt(acc)
-        }
-        fun press(k: String) {
-            when (k) {
-                "AC" -> { acc = 0.0; op = ""; cur = "0"; fresh = true }
-                "±" -> cur = if (cur.startsWith("-")) cur.drop(1) else if (cur != "0") "-$cur" else cur
-                "%" -> cur = fmt((cur.toDoubleOrNull() ?: 0.0) / 100)
-                "+", "-", "×", "÷", "=" -> { if (!fresh || op.isEmpty()) calcNow(); op = if (k == "=") "" else k; fresh = true }
-                "." -> { if (fresh) { cur = "0."; fresh = false } else if ('.' !in cur) cur += "." }
-                else -> { if (fresh) { cur = k; fresh = false } else cur = if (cur == "0") k else cur + k }
-            }
-            disp.text = cur
-        }
-        val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(0xFF1C1C1E.toInt()) }
-        col.addView(disp)
-        val rows = listOf(listOf("AC", "±", "%", "÷"), listOf("7", "8", "9", "×"), listOf("4", "5", "6", "-"), listOf("1", "2", "3", "+"), listOf("0", ".", "="))
-        for (r in rows) {
-            val row = LinearLayout(ctx)
-            for (k in r) {
-                val top = k in listOf("AC", "±", "%"); val opk = k in listOf("÷", "×", "-", "+", "=")
-                row.addView(ctx.tv(k, 22f, if (top) Color.BLACK else Color.WHITE).apply {
-                    gravity = Gravity.CENTER; background = ctx.round(if (opk) 0xFFFF9F0A.toInt() else if (top) 0xFFA5A5A5.toInt() else 0xFF333333.toInt(), 30); setOnClickListener { press(k) } },
-                    LinearLayout.LayoutParams(0, -1, if (k == "0") 2f else 1f).apply { setMargins(ctx.dpi(4), ctx.dpi(4), ctx.dpi(4), ctx.dpi(4)) })
-            }
-            col.addView(row, LinearLayout.LayoutParams(-1, 0, 1f))
-        }
-        return col
-    }
+    private fun calc(): View = ctx.calculatorWindow()
 
     private fun watch(f: (android.text.Editable?) -> Unit) = object : android.text.TextWatcher {
         override fun afterTextChanged(s: android.text.Editable?) { f(s) }
@@ -378,76 +348,299 @@ class Suite(private val ctx: Context, private val layer: FrameLayout, private va
 
     private fun notes(): View {
         val dir = File(home, "Documents/Notes").also { it.mkdirs() }
+        val texts = HashMap<File, String>()
+        dir.listFiles { f -> f.extension == "txt" }?.forEach { texts[it] = it.readText() }
         var sel: File? = null; var loading = false
-        val list = ListView(ctx)
-        val q = EditText(ctx).apply { hint = "Search"; setTextColor(Theme.fg); isSingleLine = true; textSize = 13f; background = ctx.round(0x22888888, 8); setPadding(ctx.dpi(10), ctx.dpi(6), ctx.dpi(10), ctx.dpi(6)) }
-        val ed = EditText(ctx).apply { setTextColor(Theme.fg); gravity = Gravity.TOP; background = null; hint = "Start writing..."
-            setPadding(ctx.dpi(16), ctx.dpi(12), ctx.dpi(16), ctx.dpi(12)); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE }
-        fun clear() { loading = true; ed.setText(""); loading = false }
-        fun reload() {
-            val items = (dir.listFiles { f -> f.extension == "txt" } ?: emptyArray())
-                .filter { q.text.isNullOrEmpty() || it.readText().contains(q.text.toString(), true) }.sortedByDescending { it.lastModified() }
-            list.adapter = ctx.strAdapter(items.map { f -> val t = f.readText().lines(); (t.firstOrNull()?.ifBlank { "New Note" } ?: "New Note") + "\n" + t.drop(1).joinToString(" ").take(40) })
-            list.setOnItemClickListener { _, _, i, _ -> sel = items[i]; loading = true; ed.setText(items[i].readText()); loading = false }
-            list.setOnItemLongClickListener { _, _, i, _ -> if (sel == items[i]) { sel = null; clear() }; items[i].delete(); reload(); true }
+        val rows = ArrayList<Any>()                        // a String is a heading, a File is a note
+        val grey = 0x99888888.toInt()
+        val list = ListView(ctx).apply {
+            setDivider(null); dividerHeight = 0; setSelector(android.graphics.drawable.ColorDrawable(0))
+            setPadding(ctx.dpi(8), 0, ctx.dpi(8), ctx.dpi(8)); clipToPadding = false
+        }
+        val q = ctx.ui5Search("Search")
+        val count = ctx.tv("", 12f, grey)
+        val stamp = ctx.tv("", 12f, grey)
+        val words = ctx.tv("", 12f, grey).apply { setPadding(ctx.dpi(10), 0, ctx.dpi(10), 0) }
+        val del = ctx.ui5Pill("Delete") {}
+        del.visibility = View.GONE
+        val ed = EditText(ctx).apply {
+            setTextColor(Theme.fg); setHintTextColor(0x88888888.toInt()); hint = "Start writing…"
+            gravity = Gravity.TOP; background = null; textSize = 17f
+            setLineSpacing(ctx.dpi(3).toFloat(), 1f)
+            setPadding(ctx.dpi(24), ctx.dpi(8), ctx.dpi(24), ctx.dpi(16))
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        }
+        fun title(t: String) = t.substringBefore('\n').trim().ifEmpty { "New Note" }
+        fun snippet(t: String) = t.substringAfter('\n', "").lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ").take(90)
+        fun styleTitle(e: android.text.Editable) {
+            e.getSpans(0, e.length, android.text.style.CharacterStyle::class.java).forEach { s ->
+                if (s is android.text.style.RelativeSizeSpan || s is android.text.style.StyleSpan) e.removeSpan(s)
+            }
+            val end = e.indexOf('\n').let { if (it < 0) e.length else it }
+            if (end > 0) {
+                e.setSpan(android.text.style.RelativeSizeSpan(1.45f), 0, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                e.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
+        val adapter = object : BaseAdapter() {
+            override fun getCount() = rows.size
+            override fun getItem(i: Int): Any = rows[i]
+            override fun getItemId(i: Int) = i.toLong()
+            override fun getViewTypeCount() = 2
+            override fun getItemViewType(i: Int) = if (rows[i] is File) 1 else 0
+            override fun isEnabled(i: Int) = rows[i] is File
+            override fun getView(i: Int, v: View?, p: ViewGroup?): View {
+                val r = rows[i]
+                if (r is String) return ctx.tv(r.uppercase(), 11f, grey).apply {
+                    typeface = Theme.bold; letterSpacing = 0.05f; setPadding(ctx.dpi(12), ctx.dpi(16), ctx.dpi(12), ctx.dpi(4))
+                }
+                val f = r as File
+                val body = texts[f].orEmpty()
+                val line = listOf(ui5Stamp(f.lastModified()), snippet(body)).filter { it.isNotEmpty() }.joinToString("  ·  ")
+                return ctx.ui5Row(null, title(body), line, null, selected = f == sel)
+            }
+        }
+        list.adapter = adapter
+        fun info() {
+            stamp.text = sel?.let { "Edited " + ui5Date(it.lastModified()) } ?: "New note"
+            val n = ed.text.toString().trim().let { if (it.isEmpty()) 0 else it.split(Regex("\\s+")).size }
+            words.text = if (n == 1) "1 word" else "$n words"
+        }
+        fun rebuild() {
+            val needle = q.text.toString().trim()
+            val today = ui5DayStart(); val day = 86_400_000L
+            val items = texts.keys.filter { needle.isEmpty() || texts.getValue(it).contains(needle, true) }.sortedByDescending { it.lastModified() }
+            rows.clear()
+            var last = ""
+            for (f in items) {
+                val ms = f.lastModified()
+                val group = when {
+                    ms >= today -> "Today"
+                    ms >= today - day -> "Yesterday"
+                    ms >= today - 7 * day -> "Previous 7 Days"
+                    else -> "Earlier"
+                }
+                if (group != last) { rows.add(group); last = group }
+                rows.add(f)
+            }
+            count.text = if (texts.size == 1) "1 note" else "${texts.size} notes"
+            adapter.notifyDataSetChanged()
+        }
+        fun select(f: File?) {
+            sel = f
+            del.visibility = if (f == null) View.GONE else View.VISIBLE
+            loading = true; ed.setText(f?.let { texts[it] }.orEmpty()); loading = false
+            ed.setSelection(ed.text.length)
+            info(); adapter.notifyDataSetChanged()
+        }
+        fun deleteNote(f: File) {
+            trashFile(f)
+            texts.remove(f)
+            if (sel == f) select(null)
+            rebuild()
         }
         ed.addTextChangedListener(watch { s ->
-            if (!loading && !s.isNullOrEmpty()) { val f = sel ?: File(dir, "note-${System.currentTimeMillis()}.txt").also { sel = it }; f.writeText(s.toString()); reload() }
+            if (s == null) return@watch
+            styleTitle(s)
+            if (loading) return@watch
+            val body = s.toString()
+            val f = sel ?: if (body.isBlank()) null else File(dir, "note-${System.currentTimeMillis()}.txt").also { sel = it }
+            if (f != null) { f.writeText(body); texts[f] = body; del.visibility = View.VISIBLE; info(); rebuild() }
         })
-        q.addTextChangedListener(watch { reload() })
-        val top = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(ctx.dpi(8), ctx.dpi(8), ctx.dpi(8), ctx.dpi(6)) }
-        top.addView(q, LinearLayout.LayoutParams(0, -2, 1f)); top.addView(ctx.chip("+") { sel = null; clear(); ed.requestFocus() })
-        val left = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Theme.side) }
-        left.addView(top); left.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
+        q.addTextChangedListener(watch { rebuild() })
+        val side = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Theme.side) }
+        val head = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(ctx.dpi(16), ctx.dpi(14), ctx.dpi(12), ctx.dpi(4)) }
+        val titles = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        titles.addView(ctx.tv("Notes", 22f).apply { typeface = Theme.bold }); titles.addView(count)
+        head.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
+        head.addView(ctx.ui5Pill("New", true) { select(null); ed.requestFocus() })
+        side.addView(head)
+        side.addView(q, LinearLayout.LayoutParams(-1, -2).apply { setMargins(ctx.dpi(12), ctx.dpi(8), ctx.dpi(12), ctx.dpi(8)) })
+        val noNotes = ctx.tv("No notes", 13f, grey).apply { gravity = Gravity.CENTER }
+        list.emptyView = noNotes
+        side.addView(FrameLayout(ctx).apply { addView(list); addView(noNotes, FrameLayout.LayoutParams(-1, -1)) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        val bar = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(ctx.dpi(22), ctx.dpi(12), ctx.dpi(12), ctx.dpi(4)) }
+        bar.addView(stamp, LinearLayout.LayoutParams(0, -2, 1f)); bar.addView(words)
+        del.setOnClickListener { UISounds.play("tap"); sel?.let { deleteNote(it) } }
+        bar.addView(del)
+        val main = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        main.addView(bar); main.addView(ed, LinearLayout.LayoutParams(-1, 0, 1f))
         val root = LinearLayout(ctx)
-        root.addView(left, LinearLayout.LayoutParams(ctx.dpi(210), -1)); root.addView(ed, LinearLayout.LayoutParams(0, -1, 1f))
-        reload(); return root
+        root.addView(side, LinearLayout.LayoutParams(ctx.dpi(250), -1))
+        root.addView(main, LinearLayout.LayoutParams(0, -1, 1f))
+        list.setOnItemClickListener { _, _, i, _ -> (rows[i] as? File)?.let { select(it) } }
+        list.setOnItemLongClickListener { _, _, i, _ ->
+            (rows[i] as? File)?.let { f -> ctx.popMenu(null, title(texts[f].orEmpty()), listOf("Move to Trash" to { deleteNote(f) })) }
+            true
+        }
+        rebuild(); info()
+        return root
     }
 
-    private fun editor(f: File) = EditText(ctx).apply {
-        setTextColor(Theme.fg); gravity = Gravity.TOP; background = null; setPadding(ctx.dpi(16), ctx.dpi(12), ctx.dpi(16), ctx.dpi(12))
-        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-        setText(if (f.exists()) f.readText() else "")
-        addTextChangedListener(object : android.text.TextWatcher {
-            override fun afterTextChanged(s: android.text.Editable?) { f.writeText(s.toString()) }
-            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-        })
+    private fun editor(f: File): View {
+        val info = ctx.tv("", 12f, 0x99888888.toInt())
+        fun words(s: CharSequence?): Int = s?.trim()?.split(Regex("\\s+"))?.count { it.isNotEmpty() } ?: 0
+        val body = EditText(ctx).apply {
+            setTextColor(Theme.fg); gravity = Gravity.TOP; background = null; textSize = 16f
+            setLineSpacing(ctx.dpi(3).toFloat(), 1f)
+            setPadding(ctx.dpi(18), ctx.dpi(14), ctx.dpi(18), ctx.dpi(14))
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            setText(if (f.exists()) f.readText() else "")
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun afterTextChanged(s: android.text.Editable?) { f.writeText(s.toString()); info.text = "${words(s)} words  ·  Saved" }
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            })
+        }
+        info.text = "${words(body.text)} words  ·  Saved"
+        val page = FrameLayout(ctx).apply { clipToOutline = true; background = ctx.round(Theme.card, 16); addView(body, FrameLayout.LayoutParams(-1, -1)) }
+        return LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(ctx.dpi(12), ctx.dpi(10), ctx.dpi(12), ctx.dpi(12))
+            addView(info, LinearLayout.LayoutParams(-1, -2).apply { setMargins(ctx.dpi(6), 0, 0, ctx.dpi(6)) })
+            addView(page, LinearLayout.LayoutParams(-1, 0, 1f))
+        }
     }
 
     private fun files(): View {
         var cur = filesStart ?: home; filesStart = null
-        val list = ListView(ctx); val path = ctx.tv("", 13f)
-        fun show() {
-            path.text = cur.relativeTo(home).path.ifEmpty { acct }
-            val items = (cur.listFiles() ?: emptyArray()).filter { !it.name.startsWith(".") }.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))
-            list.adapter = ctx.strAdapter(items.map { it.name + if (it.isDirectory) "/" else "" })
-            list.setOnItemClickListener { _, _, i, _ ->
-                val f = items[i]
-                if (f.isDirectory) { cur = f; show() } else openPath(f)
-            }
-            list.setOnItemLongClickListener { _, _, i, _ ->
-                val f = items[i]
-                ctx.popMenu(null, f.name, listOf(
-                    "Rename" to { ctx.prompt("Rename", f.name) { n -> if (n.isNotBlank()) { f.renameTo(File(f.parentFile, n.replace("/", ""))); show() } } },
-                    "Move to Trash" to { trashFile(f); show() },
-                    "Get Info" to { ctx.popMenu(null, "Info", emptyList(), f.name + "\n" + (if (f.isDirectory) "Folder" else "${f.length()} bytes") + "\nModified " + java.util.Date(f.lastModified())) }))
-                true
+        var byDate = false
+        var asGrid = prefs.getBoolean("filesGrid", false)
+        val grey = 0x99888888.toInt()
+        val rows = ArrayList<Pair<File, String>>()          // each file with its caption
+        val placeRows = ArrayList<Pair<File, LinearLayout>>()
+        val thumbs = HashMap<File, android.graphics.Bitmap?>()
+        val list = ListView(ctx).apply {
+            setDivider(null); dividerHeight = 0; setSelector(android.graphics.drawable.ColorDrawable(0))
+            setPadding(ctx.dpi(8), 0, ctx.dpi(8), ctx.dpi(8)); clipToPadding = false
+        }
+        val grid = GridView(ctx).apply {
+            numColumns = GridView.AUTO_FIT; columnWidth = ctx.dpi(132); stretchMode = GridView.STRETCH_COLUMN_WIDTH
+            horizontalSpacing = ctx.dpi(10); verticalSpacing = ctx.dpi(12); setSelector(android.graphics.drawable.ColorDrawable(0))
+            setPadding(ctx.dpi(12), ctx.dpi(4), ctx.dpi(12), ctx.dpi(12)); clipToPadding = false
+        }
+        val heading = ctx.tv("", 22f).apply { typeface = Theme.bold }
+        val sub = ctx.tv("", 12f, grey)
+        val search = ctx.ui5Search("Search this folder")
+        val back = ctx.ui5Pill("Back") {}
+        val mode = ctx.ui5Pill(if (asGrid) "List" else "Grid") {}
+        val sort = ctx.ui5Pill("Name") {}
+        val add = ctx.ui5Pill("New", true) {}
+        val empty = ctx.tv("This folder is empty", 14f, grey).apply { gravity = Gravity.CENTER }
+        // Images get a real thumbnail, decoded at a quarter size and cached; everything else gets a glyph tile.
+        fun thumbFor(f: File): android.graphics.Bitmap? = thumbs.getOrPut(f) {
+            if (f.isDirectory || f.extension.lowercase() !in setOf("png", "jpg", "jpeg", "webp", "gif")) null
+            else try { android.graphics.BitmapFactory.decodeFile(f.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 }) } catch (e: Exception) { null }
+        }
+        val adapter = object : BaseAdapter() {
+            override fun getCount() = rows.size
+            override fun getItem(i: Int): Any = rows[i]
+            override fun getItemId(i: Int) = i.toLong()
+            override fun getView(i: Int, v: View?, p: ViewGroup?): View {
+                val (f, caption) = rows[i]
+                val chevron = if (f.isDirectory) ctx.tv("›", 20f, grey) else null
+                return ctx.ui5Row(ctx.iconFor(f.isDirectory, f.extension), f.name, caption, chevron)
             }
         }
-        val side = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Theme.side); setPadding(ctx.dpi(8), ctx.dpi(10), ctx.dpi(8), ctx.dpi(10)) }
-        for (n in listOf(acct, "Desktop", "Documents", "Downloads", "Projects", "Trash"))
-            side.addView(ctx.chip(n) { if (n == "Trash") launch("Trash") else { cur = if (n == acct) home else File(home, n); show() } }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = ctx.dpi(6) })
-        val top = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(ctx.dpi(8), ctx.dpi(6), ctx.dpi(8), ctx.dpi(6)) }
-        top.addView(ctx.chip("Back") { if (cur != home) { cur = cur.parentFile!!; show() } })
-        top.addView(path, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = ctx.dpi(10) })
-        top.addView(ctx.chip("New File") { File(cur, "Untitled ${System.currentTimeMillis() % 10000}.txt").writeText(""); show() })
-        top.addView(ctx.chip("New Folder") { ctx.prompt("New Folder", "") { n -> if (n.isNotBlank()) { File(cur, n.replace("/", "")).mkdirs(); show() } } })
+        val tiles = object : BaseAdapter() {
+            override fun getCount() = rows.size
+            override fun getItem(i: Int): Any = rows[i]
+            override fun getItemId(i: Int) = i.toLong()
+            override fun getView(i: Int, v: View?, p: ViewGroup?): View {
+                val (f, caption) = rows[i]
+                val thumb = thumbFor(f)
+                val square: View = if (thumb != null) FrameLayout(ctx).apply {
+                    clipToOutline = true; background = ctx.round(Theme.card, 14)
+                    addView(ImageView(ctx).apply { setImageBitmap(thumb); scaleType = ImageView.ScaleType.CENTER_CROP }, FrameLayout.LayoutParams(-1, -1))
+                } else ctx.iconFor(f.isDirectory, f.extension).apply { setPadding(ctx.dpi(28), ctx.dpi(28), ctx.dpi(28), ctx.dpi(28)) }
+                return LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                    addView(square, LinearLayout.LayoutParams(ctx.dpi(120), ctx.dpi(120)))
+                    addView(ctx.tv(f.name, 12f, Theme.fg).apply {
+                        typeface = Theme.bold; maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
+                        gravity = Gravity.CENTER; setPadding(0, ctx.dpi(6), 0, 0)
+                    }, LinearLayout.LayoutParams(ctx.dpi(120), -2))
+                    addView(ctx.tv(caption.substringBefore("  ·  "), 10f, grey).apply { maxLines = 1; gravity = Gravity.CENTER },
+                        LinearLayout.LayoutParams(ctx.dpi(120), -2))
+                }
+            }
+        }
+        list.adapter = adapter
+        grid.adapter = tiles
+        fun show() {
+            val inTrash = cur.name == ".Trash" && cur.parentFile == home
+            heading.text = when { cur == home -> acct; inTrash -> "Trash"; else -> cur.name }
+            sub.text = when { cur == home -> "Home"; inTrash -> folderCountText(cur); else -> cur.relativeTo(home).path }
+            back.visibility = if (cur == home) View.GONE else View.VISIBLE
+            add.visibility = if (inTrash) View.GONE else View.VISIBLE
+            sort.text = if (byDate) "Date" else "Name"
+            mode.text = if (asGrid) "List" else "Grid"
+            val needle = search.text.toString().trim()
+            val order: Comparator<File> = if (byDate) compareBy({ !it.isDirectory }, { -it.lastModified() }) else compareBy({ !it.isDirectory }, { it.name.lowercase() })
+            val items = (cur.listFiles() ?: emptyArray()).filter { !it.name.startsWith(".") && (needle.isEmpty() || it.name.contains(needle, true)) }.sortedWith(order)
+            rows.clear()
+            for (f in items) rows.add(f to (if (f.isDirectory) folderCountText(f) else readableSize(f.length()) + "  ·  " + ui5Date(f.lastModified())))
+            list.visibility = if (asGrid) View.GONE else View.VISIBLE
+            grid.visibility = if (asGrid) View.VISIBLE else View.GONE
+            empty.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
+            adapter.notifyDataSetChanged(); tiles.notifyDataSetChanged()
+            placeRows.forEach { (dir, row) -> row.background = if (dir == cur) ctx.round(Theme.card, 12) else null }
+        }
+        val side = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL; setBackgroundColor(Theme.side); setPadding(ctx.dpi(10), ctx.dpi(16), ctx.dpi(10), ctx.dpi(10))
+        }
+        side.addView(ctx.tv("Locations", 11f, grey).apply { typeface = Theme.bold; setPadding(ctx.dpi(10), 0, 0, ctx.dpi(6)) })
+        for (n in listOf(acct, "Desktop", "Documents", "Downloads", "Projects", "Trash")) {
+            val dir = when (n) { acct -> home; "Trash" -> File(home, ".Trash"); else -> File(home, n) }
+            val row = ctx.ui5Row(ctx.iconFor(true), n, null)
+            placeRows.add(dir to row)
+            side.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = ctx.dpi(2) })
+        }
+        val head = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(ctx.dpi(18), ctx.dpi(14), ctx.dpi(12), ctx.dpi(6)) }
+        head.addView(back, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = ctx.dpi(10) })
+        val titles = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        titles.addView(heading); titles.addView(sub)
+        head.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
+        head.addView(mode, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = ctx.dpi(8) })
+        head.addView(sort, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = ctx.dpi(8) })
+        head.addView(add)
+        val body = FrameLayout(ctx).apply {
+            addView(list, FrameLayout.LayoutParams(-1, -1)); addView(grid, FrameLayout.LayoutParams(-1, -1)); addView(empty, FrameLayout.LayoutParams(-1, -1))
+        }
         val main = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        main.addView(top); main.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
+        main.addView(head)
+        main.addView(search, LinearLayout.LayoutParams(-1, -2).apply { setMargins(ctx.dpi(16), ctx.dpi(4), ctx.dpi(16), ctx.dpi(8)) })
+        main.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
         val root = LinearLayout(ctx)
-        root.addView(side, LinearLayout.LayoutParams(ctx.dpi(130), -1)); root.addView(main, LinearLayout.LayoutParams(0, -1, 1f))
-        show(); return root
+        root.addView(side, LinearLayout.LayoutParams(ctx.dpi(190), -1))
+        root.addView(main, LinearLayout.LayoutParams(0, -1, 1f))
+        search.addTextChangedListener(watch { show() })
+        fun openAt(i: Int) {
+            val f = rows[i].first
+            if (f.isDirectory) { cur = f; search.setText(""); show() } else openPath(f)
+        }
+        fun menuAt(i: Int) {
+            val f = rows[i].first
+            ctx.popMenu(null, f.name, listOf(
+                "Rename" to { ctx.prompt("Rename", f.name) { n -> if (n.isNotBlank()) { f.renameTo(File(f.parentFile, n.replace("/", ""))); show() } } },
+                "Move to Trash" to { trashFile(f); show() },
+                "Get Info" to { ctx.popMenu(null, "Info", emptyList(), f.name + "\n" + (if (f.isDirectory) "Folder" else readableSize(f.length())) + "\nModified " + ui5Date(f.lastModified())) }))
+        }
+        list.setOnItemClickListener { _, _, i, _ -> openAt(i) }
+        grid.setOnItemClickListener { _, _, i, _ -> openAt(i) }
+        list.setOnItemLongClickListener { _, _, i, _ -> menuAt(i); true }
+        grid.setOnItemLongClickListener { _, _, i, _ -> menuAt(i); true }
+        back.setOnClickListener { if (cur != home) { cur = cur.parentFile ?: home; show() } }
+        sort.setOnClickListener { byDate = !byDate; show() }
+        mode.setOnClickListener { asGrid = !asGrid; prefs.edit().putBoolean("filesGrid", asGrid).apply(); show() }
+        add.setOnClickListener {
+            ctx.popMenu(add, null, listOf(
+                "New File" to { File(cur, "Untitled ${System.currentTimeMillis() % 10000}.txt").writeText(""); show() },
+                "New Folder" to { ctx.prompt("New Folder", "") { n -> if (n.isNotBlank()) { File(cur, n.replace("/", "")).mkdirs(); show() } } }))
+        }
+        placeRows.forEach { (dir, row) -> row.setOnClickListener { UISounds.play("tap"); if (dir.name == ".Trash") dir.mkdirs(); cur = dir; search.setText(""); show() } }
+        show()
+        return root
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -455,8 +648,8 @@ class Suite(private val ctx: Context, private val layer: FrameLayout, private va
         val wv = WebView(ctx)
         wv.settings.javaScriptEnabled = true; wv.settings.domStorageEnabled = true
         val url = EditText(ctx).apply {
-            setTextColor(Theme.fg); isSingleLine = true; textSize = 13f; imeOptions = EditorInfo.IME_ACTION_GO
-            inputType = InputType.TYPE_TEXT_VARIATION_URI; background = ctx.round(0x22888888, 10); setPadding(ctx.dpi(12), ctx.dpi(6), ctx.dpi(12), ctx.dpi(6))
+            setTextColor(Theme.fg); isSingleLine = true; textSize = 14f; imeOptions = EditorInfo.IME_ACTION_GO
+            inputType = InputType.TYPE_TEXT_VARIATION_URI; background = ctx.round(Theme.card, 14); setPadding(ctx.dpi(14), ctx.dpi(8), ctx.dpi(14), ctx.dpi(8))
         }
         fun go(s: String) = wv.loadUrl(
             if (s.contains(".") && !s.contains(" ")) (if (s.startsWith("http")) s else "https://$s")
@@ -469,13 +662,18 @@ class Suite(private val ctx: Context, private val layer: FrameLayout, private va
             Notifs.post("Web", "Download started: " + URLUtil.guessFileName(u, cd, mime))
         }
         url.setOnEditorActionListener { _, _, _ -> go(url.text.toString().trim()); true }
-        val bar = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(Theme.side); setPadding(ctx.dpi(8), ctx.dpi(6), ctx.dpi(8), ctx.dpi(6)) }
-        bar.addView(ctx.chip("<") { if (wv.canGoBack()) wv.goBack() }); bar.addView(ctx.chip(">") { if (wv.canGoForward()) wv.goForward() })
-        bar.addView(url, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = ctx.dpi(8) })
-        bar.addView(ctx.chip("★") { val f = (prefs.getString("favs", "") ?: "").split("\n").filter { it.isNotBlank() }.toMutableList(); if (url.text.toString() !in f) f.add(url.text.toString()); prefs.edit().putString("favs", f.joinToString("\n")).apply(); Notifs.post("Web", "Added to Favorites") })
-        bar.addView(ctx.chip("Fav") { val f = (prefs.getString("favs", "") ?: "").split("\n").filter { it.isNotBlank() }; if (f.isNotEmpty()) ctx.popMenu(null, "Favorites", f.map { x -> x to { go(x) } }) })
+        val bar = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(ctx.dpi(12), ctx.dpi(10), ctx.dpi(12), ctx.dpi(10)) }
+        bar.addView(ctx.ui5Pill("‹") { if (wv.canGoBack()) wv.goBack() }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = ctx.dpi(6) })
+        bar.addView(ctx.ui5Pill("›") { if (wv.canGoForward()) wv.goForward() }, LinearLayout.LayoutParams(-2, -2))
+        bar.addView(url, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = ctx.dpi(10); marginEnd = ctx.dpi(10) })
+        bar.addView(ctx.ui5Pill("★") { val f = (prefs.getString("favs", "") ?: "").split("\n").filter { it.isNotBlank() }.toMutableList(); if (url.text.toString() !in f) f.add(url.text.toString()); prefs.edit().putString("favs", f.joinToString("\n")).apply(); Notifs.post("Web", "Added to Favorites") },
+            LinearLayout.LayoutParams(-2, -2).apply { marginEnd = ctx.dpi(6) })
+        bar.addView(ctx.ui5Pill("Favorites") { val f = (prefs.getString("favs", "") ?: "").split("\n").filter { it.isNotBlank() }; if (f.isNotEmpty()) ctx.popMenu(null, "Favorites", f.map { x -> x to { go(x) } }) },
+            LinearLayout.LayoutParams(-2, -2))
+        val page = FrameLayout(ctx).apply { clipToOutline = true; background = ctx.round(Theme.card, 16); addView(wv, FrameLayout.LayoutParams(-1, -1)) }
         val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(bar); col.addView(wv, LinearLayout.LayoutParams(-1, 0, 1f))
+        col.addView(bar)
+        col.addView(page, LinearLayout.LayoutParams(-1, 0, 1f).apply { setMargins(ctx.dpi(12), 0, ctx.dpi(12), ctx.dpi(12)) })
         go(webStart ?: "lite.duckduckgo.com"); webStart = null; return col
     }
 
@@ -489,7 +687,7 @@ class Suite(private val ctx: Context, private val layer: FrameLayout, private va
         fun pageOf(n: String): View {
             val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(ctx.dpi(18), ctx.dpi(14), ctx.dpi(18), ctx.dpi(18)) }
             fun add(v: View) = col.addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ctx.dpi(8) })
-            col.addView(ctx.tv(n, 22f).apply { typeface = Theme.bold })
+            col.addView(ctx.tv(n, 26f).apply { typeface = Theme.bold })
             when (n) {
                 "General" -> {
                     add(ctx.row("Name", prefs.getString("name", "Not set")))
@@ -573,7 +771,11 @@ class Suite(private val ctx: Context, private val layer: FrameLayout, private va
                     add(ctx.row("Switch keyboard", "Pick the active keyboard", ctx.chip("Choose") { imm.showInputMethodPicker() }))
                     add(ctx.row("About", "The iPadOS-style on-screen keyboard from the mintUI ecosystem."))
                 }
-                "Sound" -> add(ctx.sliderRow("Output volume", am.getStreamMaxVolume(AudioManager.STREAM_MUSIC), am.getStreamVolume(AudioManager.STREAM_MUSIC)) { p -> am.setStreamVolume(AudioManager.STREAM_MUSIC, p, 0) })
+                "Sound" -> {
+                    add(ctx.row("UI sounds", "Short sounds for taps, opening windows and switches", GSwitch(ctx, prefs.getBoolean("uisounds", false)) { on ->
+                        prefs.edit().putBoolean("uisounds", on).apply(); UISounds.enabled = on; if (on) UISounds.play("toggle") }))
+                    add(ctx.sliderRow("Output volume", am.getStreamMaxVolume(AudioManager.STREAM_MUSIC), am.getStreamVolume(AudioManager.STREAM_MUSIC)) { p -> am.setStreamVolume(AudioManager.STREAM_MUSIC, p, 0) })
+                }
                 "Notifications" -> {
                     add(ctx.row("Do Not Disturb", "Silence banners", GSwitch(ctx, Notifs.dnd) { Notifs.dnd = it; prefs.edit().putBoolean("dnd", it).apply() }))
                     add(ctx.row("Notification Center", "${Notifs.items.size} notifications", ctx.chip("Clear all") { Notifs.items.clear(); show() }))
@@ -618,13 +820,15 @@ class Suite(private val ctx: Context, private val layer: FrameLayout, private va
         }
         show = {
             sideCol.removeAllViews(); (sideCol.parent as? View)?.setBackgroundColor(Theme.side)
-            for (n in names) sideCol.addView(ctx.tv(n, 14f, if (n == cur) Color.WHITE else Theme.fg).apply {
-                setPadding(ctx.dpi(12), ctx.dpi(9), ctx.dpi(12), ctx.dpi(9)); if (n == cur) background = ctx.round(Theme.accent, 8)
-                setOnClickListener { cur = n; show() } }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = ctx.dpi(2) })
+            sideCol.addView(ctx.profileCard(prefs.getString("name", null)?.takeIf { it.isNotBlank() } ?: "MintUI", acct), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = ctx.dpi(10) })
+            for (n in names) {
+                val (icon, tint) = SETTINGS_ICONS[n] ?: ("•" to 0xFF8E8E93.toInt())
+                sideCol.addView(ctx.settingsItem(n, icon, tint, n == cur) { cur = n; show() }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = ctx.dpi(2) })
+            }
             page.removeAllViews(); page.addView(ScrollView(ctx).apply { addView(pageOf(cur)) })
         }
         val root = LinearLayout(ctx)
-        root.addView(ScrollView(ctx).apply { addView(sideCol); setBackgroundColor(Theme.side) }, LinearLayout.LayoutParams(ctx.dpi(170), -1))
+        root.addView(ScrollView(ctx).apply { addView(sideCol); setBackgroundColor(Theme.side) }, LinearLayout.LayoutParams(ctx.dpi(190), -1))
         root.addView(page, LinearLayout.LayoutParams(0, -1, 1f))
         show(); return root
     }
@@ -640,9 +844,21 @@ object GlassHost {
     fun refresh() { views.forEach { it.invalidate() } }
 }
 
+/** A faint noise texture shared by all glass panels, so the frost has grain instead of looking flat. */
+private object Grain {
+    val shader: BitmapShader by lazy {
+        val n = 96
+        val rnd = java.util.Random(7)
+        val px = IntArray(n * n) { ((6 + rnd.nextInt(10)) shl 24) or (if (rnd.nextBoolean()) 0xFFFFFF else 0) }
+        BitmapShader(Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888), Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+    }
+}
+
 class Glass(private val v: View, private val r: Float, private val tint: Int) : Drawable() {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val sat = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(1.6f) })
+    private val gp = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val sheen = Paint(Paint.ANTI_ALIAS_FLAG)
     override fun draw(c: Canvas) {
         val b = RectF(bounds); val bm = GlassHost.src?.invoke(); val d = v.resources.displayMetrics.density
         c.save(); val path = Path(); path.addRoundRect(b, r, r, Path.Direction.CW); c.clipPath(path)
@@ -654,6 +870,10 @@ class Glass(private val v: View, private val r: Float, private val tint: Int) : 
         }
         val a = (((tint ushr 24) * Theme.glassAmt).toInt()).coerceIn(0, 255)
         c.drawColor((a shl 24) or (tint and 0xFFFFFF))
+        // grain and a lit top edge, so the glass reads as frosted material
+        gp.shader = Grain.shader; c.drawRect(b, gp)
+        sheen.shader = LinearGradient(b.left, b.top, b.left, b.top + b.height() * 0.5f, 0x26FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)
+        c.drawRect(b.left, b.top, b.right, b.top + b.height() * 0.5f, sheen)
         c.restore()
         p.style = Paint.Style.STROKE; p.strokeWidth = d; p.color = 0x33FFFFFF
         c.drawRoundRect(b, r, r, p); p.style = Paint.Style.FILL

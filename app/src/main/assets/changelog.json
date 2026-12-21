@@ -8,7 +8,24 @@
       "Top bar in glass pills, with a Dynamic-Island-style pill that shows new notifications for a few seconds",
       "One centred glass dock for the built-in and pinned apps",
       "Monitor, Console, Network and System Info are removed from the launcher; the Check app now reports crashes",
-      "MintUI wordmark on the About page"
+      "MintUI wordmark on the About page",
+      "New calculator: parentheses, percent and sign keys, a live result and the expression above it",
+      "Control panel redesigned as a 2×2 tile grid with sliders, accent colours and quick actions",
+      "Notification shade groups notifications by app",
+      "Glass panels get a faint grain and a lit top edge",
+      "Optional UI sounds for taps, opening windows and switches (Settings > Sound, off by default)",
+      "Notes: a list grouped by day, search, a title line, a word count, and Delete",
+      "Files: sidebar with locations, file icons, search, a Grid view with image thumbnails, and a Trash view",
+      "Settings: an account card, an icon for each section, and larger page titles",
+      "Weather: an animated sky (sun, moon, stars, clouds, rain, snow, fog and lightning), a light temperature, and range bars coloured by temperature",
+      "Calendar: a new app with a year view and a month view. Allow calendar access to see your events",
+      "Notifications: app icons, and a reply field for apps that accept replies (needs notification access)",
+      "Web: pill navigation, a rounded address field, and a rounded page",
+      "Text editor: a word count, a saved status, and a card for the text",
+      "Calendar: a week view and a day view, with a Year, Month, Week and Day switch. Tap a day in the month to open it",
+      "Calendar shows your events and public holidays once you allow calendar access",
+      "Music: a new app with your songs, a now-playing card with a seek bar, and Previous, Play or Pause, and Next",
+      "Calendar and Music ask for access inside the app, and update when you answer"
     ]
   },
   {

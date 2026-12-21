@@ -1,6 +1,8 @@
 package cz.mintos.launcher
 
 import android.app.ActivityManager
+import android.app.Notification
+import android.graphics.drawable.Drawable
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -21,16 +23,39 @@ import java.util.*
 val ACCENTS = listOf("Mint" to 0xFF14B88F.toInt(), "Blue" to 0xFF0A84FF.toInt(), "Violet" to 0xFFAF52DE.toInt(),
     "Orange" to 0xFFFF9F0A.toInt(), "Red" to 0xFFFF2D55.toInt())
 
+/** One notification in the shade. [reply] is the notification's own reply action, when it has one. */
+class NotifEntry(val app: String, val message: String, val icon: Drawable?, val reply: Notification.Action?)
+
 object Notifs {
-    val items = ArrayList<Pair<String, String>>()
+    val items = ArrayList<NotifEntry>()
     var dnd = false
     val log = ArrayList<String>()
     fun logOnly(m: String) { log.add(0, SimpleDateFormat("HH:mm:ss", Locale.ENGLISH).format(Date()) + "  " + m) }
     var listener: ((String, String) -> Unit)? = null
-    fun post(t: String, m: String) { items.add(0, t to m); logOnly("$t: $m"); if (!dnd) try { listener?.invoke(t, m) } catch (e: Throwable) { logOnly("banner error: " + e) } }
+    fun post(t: String, m: String) = add(NotifEntry(t, m, null, null))
+    fun add(e: NotifEntry) { items.add(0, e); logOnly("${e.app}: ${e.message}"); if (!dnd) try { listener?.invoke(e.app, e.message) } catch (ex: Throwable) { logOnly("banner error: " + ex) } }
 }
 
 private val DIM = 0xAAFFFFFF.toInt()
+
+/** A reply field and a Send button, for a notification whose app accepts replies. */
+private fun replyRow(ctx: Context, e: NotifEntry): View = LinearLayout(ctx).apply {
+    gravity = Gravity.CENTER_VERTICAL
+    setPadding(0, ctx.dpi(8), 0, 0)
+    val field = EditText(ctx).apply {
+        hint = "Reply"; setHintTextColor(DIM); setTextColor(Color.WHITE); textSize = 13f; isSingleLine = true
+        background = ctx.round(0x33FFFFFF, 10); setPadding(ctx.dpi(10), ctx.dpi(6), ctx.dpi(10), ctx.dpi(6))
+    }
+    addView(field, LinearLayout.LayoutParams(0, -2, 1f))
+    addView(ctx.tv("Send", 12f, Color.WHITE).apply {
+        typeface = Theme.bold; gravity = Gravity.CENTER; setPadding(ctx.dpi(12), ctx.dpi(6), ctx.dpi(12), ctx.dpi(6))
+        background = ctx.round(Theme.accent, 10)
+        setOnClickListener {
+            val text = field.text.toString().trim()
+            if (text.isNotEmpty() && sendReply(ctx, e, text)) { field.setText(""); field.hint = "Sent" }
+        }
+    }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = ctx.dpi(8) })
+}
 
 fun Context.batteryState(): Pair<Int, Boolean> {
     val b = registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
@@ -41,40 +66,51 @@ fun Context.batteryState(): Pair<Int, Boolean> {
 fun fillControl(ctx: Context, cc: LinearLayout, prefs: SharedPreferences) {
     cc.removeAllViews()
     fun redo() { cc.post { fillControl(ctx, cc, prefs) } }
-    fun box() = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(ctx.dpi(12), ctx.dpi(10), ctx.dpi(12), ctx.dpi(10)); background = ctx.round(0x22FFFFFF, 14) }
-    fun tile(t: String, sub: String, on: Boolean, f: () -> Unit) = LinearLayout(ctx).apply {
-        orientation = LinearLayout.VERTICAL; setPadding(ctx.dpi(12), ctx.dpi(10), ctx.dpi(12), ctx.dpi(10))
-        background = ctx.round(if (on) Theme.accent else 0x22FFFFFF, 14); setOnClickListener { f() }
-        addView(ctx.tv(t, 13f, Color.WHITE).apply { typeface = Theme.bold }); addView(ctx.tv(sub, 11f, if (on) Color.WHITE else DIM))
-    }
-    fun pair(vararg t: View) = LinearLayout(ctx).apply { t.forEach { addView(it, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(ctx.dpi(3), ctx.dpi(3), ctx.dpi(3), ctx.dpi(3)) }) } }
-    fun add(v: View) = cc.addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ctx.dpi(8) })
+    fun card() = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(ctx.dpi(14), ctx.dpi(12), ctx.dpi(14), ctx.dpi(12)); background = ctx.round(0x26FFFFFF, 22) }
+    fun add(v: View, top: Int = 10) = cc.addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ctx.dpi(top) })
     fun open(a: String) = ctx.startActivity(Intent(a).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    cc.addView(ctx.tv("Control Center", 15f, Color.WHITE).apply { typeface = Theme.bold })
-    val wifi = try { (ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as android.net.wifi.WifiManager).isWifiEnabled } catch (e: Throwable) { false }
-    add(pair(tile("Wi-Fi", if (wifi) "On" else "Off", wifi) { open(Settings.ACTION_WIFI_SETTINGS) }, tile("Bluetooth", "Settings", false) { open(Settings.ACTION_BLUETOOTH_SETTINGS) }))
-    add(pair(tile("Dark Mode", if (Theme.dark) "On" else "Off", Theme.dark) { Theme.dark = !Theme.dark; prefs.edit().putBoolean("dark", Theme.dark).putBoolean("auto", false).apply(); Theme.onChange?.invoke(); redo() },
-        tile("Do Not Disturb", if (Notifs.dnd) "On" else "Off", Notifs.dnd) { Notifs.dnd = !Notifs.dnd; prefs.edit().putBoolean("dnd", Notifs.dnd).apply(); redo() }))
+    fun toggle(title: String, state: String, on: Boolean, f: () -> Unit) = LinearLayout(ctx).apply {
+        orientation = LinearLayout.VERTICAL; setPadding(ctx.dpi(14), ctx.dpi(12), ctx.dpi(14), ctx.dpi(12))
+        background = ctx.round(if (on) Theme.accent else 0x26FFFFFF, 22); setOnClickListener { UISounds.play("toggle"); f() }
+        addView(ctx.tv(title, 14f, Color.WHITE).apply { typeface = Theme.bold }); addView(ctx.tv(state, 11f, if (on) Color.WHITE else DIM))
+    }
+    fun pair(a: View, b: View) = LinearLayout(ctx).apply {
+        orientation = LinearLayout.HORIZONTAL
+        addView(a, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(ctx.dpi(4), ctx.dpi(4), ctx.dpi(4), ctx.dpi(4)) })
+        addView(b, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(ctx.dpi(4), ctx.dpi(4), ctx.dpi(4), ctx.dpi(4)) })
+    }
+    val head = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL }
+    head.addView(ctx.tv("Control", 18f, Color.WHITE).apply { typeface = Theme.bold }, LinearLayout.LayoutParams(0, -2, 1f))
     val (pct, chg) = ctx.batteryState()
-    add(box().apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-        addView(BatteryView(ctx).apply { level = pct; charging = chg }, LinearLayout.LayoutParams(ctx.dpi(34), ctx.dpi(16)))
-        addView(ctx.tv("Battery  $pct%" + (if (chg) "  ·  Charging" else ""), 13f, Color.WHITE).apply { setPadding(ctx.dpi(12), 0, 0, 0) }) })
+    head.addView(ctx.tv("$pct%" + (if (chg) "  ⚡" else ""), 12f, Color.WHITE).apply { setPadding(ctx.dpi(12), ctx.dpi(5), ctx.dpi(12), ctx.dpi(5)); background = ctx.round(0x33FFFFFF, 12) })
+    cc.addView(head)
+    val wifi = try { (ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as android.net.wifi.WifiManager).isWifiEnabled } catch (e: Throwable) { false }
+    add(pair(toggle("Wi-Fi", if (wifi) "On" else "Off", wifi) { open(Settings.ACTION_WIFI_SETTINGS) }, toggle("Bluetooth", "Settings", false) { open(Settings.ACTION_BLUETOOTH_SETTINGS) }), 12)
+    add(pair(toggle("Dark Mode", if (Theme.dark) "On" else "Off", Theme.dark) { Theme.dark = !Theme.dark; prefs.edit().putBoolean("dark", Theme.dark).putBoolean("auto", false).apply(); Theme.onChange?.invoke(); redo() },
+        toggle("Do Not Disturb", if (Notifs.dnd) "On" else "Off", Notifs.dnd) { Notifs.dnd = !Notifs.dnd; prefs.edit().putBoolean("dnd", Notifs.dnd).apply(); redo() }))
     val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-    val sc = box()
+    val sc = card()
     sc.addView(ctx.tv("Brightness", 12f, DIM))
     sc.addView(GSlider(ctx, 100, 80) { p -> (ctx as? android.app.Activity)?.window?.let { w -> val lp = w.attributes; lp.screenBrightness = maxOf(0.03f, p / 100f); w.attributes = lp } })
     sc.addView(ctx.tv("Sound", 12f, DIM).apply { setPadding(0, ctx.dpi(6), 0, 0) })
     sc.addView(GSlider(ctx, am.getStreamMaxVolume(AudioManager.STREAM_MUSIC), am.getStreamVolume(AudioManager.STREAM_MUSIC)) { p -> am.setStreamVolume(AudioManager.STREAM_MUSIC, p, 0) })
     add(sc)
-    val ac = box(); ac.addView(ctx.tv("Accent Color", 13f, Color.WHITE).apply { typeface = Theme.bold })
+    val ac = card(); ac.addView(ctx.tv("Accent", 12f, DIM))
     val dots = LinearLayout(ctx).apply { setPadding(0, ctx.dpi(8), 0, 0) }
     for ((_, c) in ACCENTS) dots.addView(View(ctx).apply {
         background = ctx.round(c, 12); alpha = if (Theme.accent == c) 1f else 0.45f
         setOnClickListener { Theme.accent = c; prefs.edit().putInt("accent", c).apply(); redo() }
-    }, LinearLayout.LayoutParams(ctx.dpi(24), ctx.dpi(24)).apply { marginEnd = ctx.dpi(12) })
-    ac.addView(dots); ac.addView(ctx.tv(ACCENTS.firstOrNull { it.second == Theme.accent }?.first ?: "Custom", 11f, DIM)); add(ac)
-    add(pair(tile("Screenshot", "To Desktop", false) { cc.fadeOut(); cc.postDelayed({ Theme.onShot?.invoke() }, 350) },
-        tile("Lock", "Screen", false) { cc.fadeOut(); Theme.onLock?.invoke() }, tile("Spotlight", "Search", false) { cc.fadeOut(); Theme.onSpot?.invoke() }))
+    }, LinearLayout.LayoutParams(ctx.dpi(26), ctx.dpi(26)).apply { marginEnd = ctx.dpi(12) })
+    ac.addView(dots); add(ac)
+    val quick = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+    fun quickKey(label: String, f: () -> Unit) = ctx.tv(label, 12f, Color.WHITE).apply {
+        gravity = Gravity.CENTER; typeface = Theme.bold; setPadding(0, ctx.dpi(14), 0, ctx.dpi(14)); background = ctx.round(0x26FFFFFF, 18)
+        setOnClickListener { UISounds.play("tap"); f() }
+    }
+    quick.addView(quickKey("Screenshot") { cc.fadeOut(); cc.postDelayed({ Theme.onShot?.invoke() }, 350) }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(ctx.dpi(4), 0, ctx.dpi(4), 0) })
+    quick.addView(quickKey("Lock") { cc.fadeOut(); Theme.onLock?.invoke() }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(ctx.dpi(4), 0, ctx.dpi(4), 0) })
+    quick.addView(quickKey("Spotlight") { cc.fadeOut(); Theme.onSpot?.invoke() }, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(ctx.dpi(4), 0, ctx.dpi(4), 0) })
+    add(quick)
 }
 
 fun fillNotif(ctx: Context, nc: LinearLayout, note: String) {
@@ -88,8 +124,23 @@ fun fillNotif(ctx: Context, nc: LinearLayout, note: String) {
     head.addView(ctx.tv("Clear", 12f, W).apply { setPadding(ctx.dpi(12), ctx.dpi(5), ctx.dpi(12), ctx.dpi(5)); background = ctx.round(0x33FFFFFF, 10)
         setOnClickListener { Notifs.items.clear(); nc.post { fillNotif(ctx, nc, note) } } })
     inner.addView(head)
-    if (Notifs.items.isEmpty()) add(card().apply { addView(ctx.tv("No Notifications", 13f, DIM).apply { gravity = Gravity.CENTER }) })
-    for ((t, m) in Notifs.items.take(6)) add(card().apply { addView(ctx.tv(t, 13f, W).apply { typeface = Theme.bold }); addView(ctx.tv(m, 12f, DIM)) })
+    // Notifications grouped by app, newest first
+    val groups = Notifs.items.groupBy { it.app }
+    if (groups.isEmpty()) add(card().apply { addView(ctx.tv("No notifications", 13f, DIM).apply { gravity = Gravity.CENTER }) })
+    val tints = intArrayOf(0xFF2DB873.toInt(), 0xFF4FA8F5.toInt(), 0xFFF2A33A.toInt(), 0xFFE5534B.toInt(), 0xFF9B7BE8.toInt(), 0xFF3FB8A0.toInt())
+    for ((app, msgs) in groups.entries.take(6)) add(card().apply {
+        val icon = msgs.firstOrNull { it.icon != null }?.icon
+        addView(LinearLayout(ctx).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            val badge: View = if (icon != null) ImageView(ctx).apply { setImageDrawable(icon); scaleType = ImageView.ScaleType.FIT_CENTER }
+                else ctx.tv(app.take(1).uppercase(), 13f, W).apply { gravity = Gravity.CENTER; typeface = Theme.bold; background = ctx.round(tints[Math.abs(app.hashCode()) % tints.size], 9) }
+            addView(badge, LinearLayout.LayoutParams(ctx.dpi(28), ctx.dpi(28)).apply { marginEnd = ctx.dpi(10) })
+            addView(ctx.tv(app, 13f, W).apply { typeface = Theme.bold }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(ctx.tv("${msgs.size}", 11f, DIM))
+        })
+        for (e in msgs.take(3)) addView(ctx.tv(e.message, 12f, W).apply { setPadding(0, ctx.dpi(6), 0, 0); maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
+        msgs.firstOrNull { it.reply != null }?.let { addView(replyRow(ctx, it)) }
+    })
 
     val cal = Calendar.getInstance(); val today = cal.get(Calendar.DAY_OF_MONTH); cal.set(Calendar.DAY_OF_MONTH, 1)
     val off = (cal.get(Calendar.DAY_OF_WEEK) + 5) % 7; val days = cal.getActualMaximum(Calendar.DAY_OF_MONTH)

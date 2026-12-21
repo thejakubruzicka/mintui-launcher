@@ -22,6 +22,7 @@ import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextView
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -132,9 +133,24 @@ private fun dayName(isoDate: String): String = try {
     SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(isoDate)?.let { SimpleDateFormat("EEE", Locale.getDefault()).format(it) } ?: isoDate
 } catch (e: Exception) { isoDate }
 
+/** Cool blue for cold days, mint for mild ones, warm yellow for hot ones. */
+fun tempTint(t: Int): Int = when {
+    t <= 0 -> 0xFF8AD8FF.toInt()
+    t >= 20 -> 0xFFFFD25A.toInt()
+    t <= 10 -> mixArgb(0xFF8AD8FF.toInt(), 0xFFB5F2A8.toInt(), t / 10f)
+    else -> mixArgb(0xFFB5F2A8.toInt(), 0xFFFFD25A.toInt(), (t - 10) / 10f)
+}
+
+private fun mixArgb(a: Int, b: Int, f: Float): Int {
+    fun ch(shift: Int) = ((a shr shift and 0xFF) + ((b shr shift and 0xFF) - (a shr shift and 0xFF)) * f).toInt()
+    return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+}
+
 /** The Weather app: a large current view, next hours, a 7-day range chart and details, on a sky-coloured background. */
 fun Context.weatherWindow(prefs: SharedPreferences): View {
     val root = FrameLayout(this)
+    val sky = WeatherSky(this)
+    root.addView(sky, FrameLayout.LayoutParams(-1, -1))
     val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dpi(22), dpi(18), dpi(22), dpi(22)) }
     root.addView(ScrollView(this).apply { addView(col) }, FrameLayout.LayoutParams(-1, -1))
     val city = prefs.getString("wcity", "Prague") ?: "Prague"
@@ -148,15 +164,16 @@ fun Context.weatherWindow(prefs: SharedPreferences): View {
 
     fun render(f: Forecast?, failed: Boolean) {
         col.removeAllViews()
-        val sky = if (f != null) skyColors(f.code, f.day) else skyColors(0, true)
-        root.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, sky)
+        val skyTint = if (f != null) skyColors(f.code, f.day) else skyColors(0, true)
+        root.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, skyTint)
+        sky.set(f?.code ?: 0, f?.day ?: true)
 
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         titles.addView(txt(city, 20f, 1f, true))
         titles.addView(txt(if (f != null) "Updated ${f.updated}" else if (failed) "Offline" else "Loading…", 12f, 0.8f))
         head.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
-        head.addView(chip("Refresh") { WeatherService.fetch(city, lat, lon) { res -> render(res, res == null) } })
+        head.addView(ui5Pill("Refresh") { WeatherService.fetch(city, lat, lon) { res -> render(res, res == null) } })
         col.addView(head)
 
         if (f == null) {
@@ -165,7 +182,7 @@ fun Context.weatherWindow(prefs: SharedPreferences): View {
             return
         }
 
-        col.addView(txt("${f.temp}°", 104f).apply { typeface = Theme.reg; setPadding(0, dpi(10), 0, 0) })
+        col.addView(txt("${f.temp}°", 132f).apply { typeface = android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL); setPadding(0, dpi(2), 0, 0) })
         col.addView(txt("${wxEmoji(f.code, f.day)}  ${wxText(f.code)}", 22f, 1f, true))
         val today = f.days.firstOrNull()
         col.addView(txt(buildString {
@@ -175,7 +192,7 @@ fun Context.weatherWindow(prefs: SharedPreferences): View {
 
         if (f.hours.isNotEmpty()) {
             val hc = glassCard()
-            hc.addView(txt("NEXT HOURS", 11f, 0.8f, true))
+            hc.addView(txt("Next 12 hours", 13f, 0.9f, true))
             val strip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dpi(8), 0, 0) }
             for (hr in f.hours) strip.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dpi(9), 0, dpi(9), 0)
@@ -187,7 +204,7 @@ fun Context.weatherWindow(prefs: SharedPreferences): View {
 
         if (f.days.isNotEmpty()) {
             val wc = glassCard()
-            wc.addView(txt("7-DAY FORECAST", 11f, 0.8f, true))
+            wc.addView(txt("7-day forecast", 13f, 0.9f, true))
             val wMin = f.days.minOf { it.lo }; val wMax = f.days.maxOf { it.hi }
             val todayIso = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
             for (d in f.days) {
@@ -197,7 +214,7 @@ fun Context.weatherWindow(prefs: SharedPreferences): View {
                 row.addView(txt("${d.lo}°", 14f, 0.7f), LinearLayout.LayoutParams(dpi(36), -2).apply { marginEnd = dpi(6) })
                 val bar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
                 bar.addView(View(this), LinearLayout.LayoutParams(0, dpi(5), (d.lo - wMin).toFloat()))
-                bar.addView(View(this).apply { background = round(0xDDFFFFFF.toInt(), 3) }, LinearLayout.LayoutParams(0, dpi(5), (d.hi - d.lo).coerceAtLeast(1).toFloat()))
+                bar.addView(View(this).apply { background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(tempTint(d.lo), tempTint(d.hi))).apply { cornerRadius = dpi(3).toFloat() } }, LinearLayout.LayoutParams(0, dpi(5), (d.hi - d.lo).coerceAtLeast(1).toFloat()))
                 bar.addView(View(this), LinearLayout.LayoutParams(0, dpi(5), (wMax - d.hi).toFloat()))
                 row.addView(bar, LinearLayout.LayoutParams(0, -2, 1f))
                 row.addView(txt("${d.hi}°", 14f, 1f, true), LinearLayout.LayoutParams(dpi(36), -2).apply { marginStart = dpi(6) })
@@ -406,4 +423,246 @@ fun Context.homeSettings(prefs: SharedPreferences, onChange: () -> Unit, rerende
         it.addView(GSwitch(this, prefs.getBoolean("widgets", true)) { on -> save { putBoolean("widgets", on) } })
     })
     return col
+}
+
+// ------------------------------------------------------------------ Calculator (UI 5.0)
+
+/** Evaluates + − × ÷ with parentheses and the usual precedence (× ÷ before + −). Throws on bad input. */
+object Calc {
+    private fun prec(op: String) = if (op == "+" || op == "−" || op == "-") 1 else 2
+
+    fun eval(tokens: List<String>): Double {
+        val out = ArrayList<String>()
+        val ops = ArrayList<String>()
+        for (t in tokens) {
+            when {
+                t.toDoubleOrNull() != null -> out.add(t)
+                t == "(" -> ops.add(t)
+                t == ")" -> {
+                    while (ops.isNotEmpty() && ops[ops.size - 1] != "(") out.add(ops.removeAt(ops.size - 1))
+                    if (ops.isEmpty()) throw IllegalArgumentException("Unbalanced parentheses")
+                    ops.removeAt(ops.size - 1)
+                }
+                else -> {
+                    while (ops.isNotEmpty() && ops[ops.size - 1] != "(" && prec(ops[ops.size - 1]) >= prec(t)) out.add(ops.removeAt(ops.size - 1))
+                    ops.add(t)
+                }
+            }
+        }
+        while (ops.isNotEmpty()) {
+            val o = ops.removeAt(ops.size - 1)
+            if (o == "(") throw IllegalArgumentException("Unbalanced parentheses")
+            out.add(o)
+        }
+        val st = ArrayList<Double>()
+        for (t in out) {
+            val n = t.toDoubleOrNull()
+            if (n != null) { st.add(n); continue }
+            if (st.size < 2) throw IllegalArgumentException("Incomplete expression")
+            val b = st.removeAt(st.size - 1)
+            val a = st.removeAt(st.size - 1)
+            st.add(when (t) {
+                "+" -> a + b
+                "−", "-" -> a - b
+                "×" -> a * b
+                "÷" -> { if (b == 0.0) throw ArithmeticException("Cannot divide by zero"); a / b }
+                else -> throw IllegalArgumentException("Unknown operator")
+            })
+        }
+        if (st.size != 1) throw IllegalArgumentException("Incomplete expression")
+        return st[0]
+    }
+
+    fun format(d: Double): String {
+        if (d.isNaN() || d.isInfinite()) return "Error"
+        if (d == Math.rint(d) && Math.abs(d) < 1e15) return d.toLong().toString()
+        return java.math.BigDecimal(d).round(java.math.MathContext(12)).stripTrailingZeros().toPlainString()
+    }
+}
+
+/** The Calculator app: parentheses, percent and sign keys, a live result, and the expression above it. */
+fun Context.calculatorWindow(): View {
+    val tokens = ArrayList<String>()      // numbers, operators and parentheses already entered
+    var cur = ""                          // the number being typed ("-" while only the sign is typed)
+    var answered = false                  // true right after =: an operator continues from the result
+    var lastResult = "0"
+    var lastExpr = ""
+    var error: String? = null
+
+    val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dpi(14), dpi(12), dpi(14), dpi(14)); setBackgroundColor(0xFF1C1C1E.toInt()) }
+    val tape = tv("", 15f, Color.WHITE).apply { gravity = Gravity.END; alpha = 0.6f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.START }
+    val shown = tv("0", 46f, Color.WHITE).apply { gravity = Gravity.END; typeface = Theme.bold; maxLines = 1 }
+    root.addView(tape, LinearLayout.LayoutParams(-1, -2))
+    root.addView(shown, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dpi(6) })
+
+    fun isOp(t: String) = t == "+" || t == "−" || t == "×" || t == "÷"
+    fun isValue(t: String) = t.toDoubleOrNull() != null || t == ")"
+    fun all(): List<String> = if (cur.isEmpty() || cur == "-") tokens.toList() else tokens + cur
+    fun complete(list: List<String>): Boolean {
+        var depth = 0
+        for (t in list) {
+            if (t == "(") depth++
+            else if (t == ")") { depth--; if (depth < 0) return false }
+        }
+        return depth == 0 && list.isNotEmpty() && isValue(list[list.size - 1])
+    }
+    fun commit() { if (cur.isNotEmpty() && cur != "-") tokens.add(cur); cur = "" }
+    fun render() {
+        val list = all()
+        tape.text = error ?: if (answered) lastExpr else list.joinToString(" ")
+        shown.text = when {
+            error != null -> "Error"
+            answered -> lastResult
+            complete(list) -> try { Calc.format(Calc.eval(list)) } catch (e: Exception) { "Error" }
+            cur.isNotEmpty() && cur != "-" -> cur
+            else -> tokens.lastOrNull()?.takeIf { it.toDoubleOrNull() != null } ?: "0"
+        }
+    }
+    fun press(k: String) {
+        if (error != null) { error = null; tokens.clear(); cur = "" }
+        val digit = k.length == 1 && k[0].isDigit()
+        if (answered) {
+            when {
+                k == "C" -> { answered = false; tokens.clear(); cur = ""; lastExpr = "" }
+                k == "⌫" -> return
+                k == "±" || k == "%" -> { answered = false; tokens.clear(); cur = lastResult }
+                digit || k == "." || k == "(" -> { answered = false; tokens.clear(); cur = "" }
+                isOp(k) -> { answered = false; tokens.clear(); tokens.add(lastResult) }
+            }
+        }
+        when {
+            k == "C" -> { tokens.clear(); cur = "" }
+            k == "⌫" -> {
+                if (cur.isNotEmpty()) cur = cur.dropLast(1).let { if (it == "-") "" else it }
+                else if (tokens.isNotEmpty()) {
+                    val t = tokens.removeAt(tokens.size - 1)
+                    if (t.toDoubleOrNull() != null) cur = t.dropLast(1).let { if (it == "-") "" else it }
+                }
+            }
+            k == "±" -> if (cur.isNotEmpty()) cur = if (cur.startsWith("-")) cur.drop(1) else "-$cur"
+            k == "%" -> if (cur.isNotEmpty() && cur != "-") cur = Calc.format(cur.toDouble() / 100.0)
+            k == "." -> when {
+                cur.isEmpty() -> cur = "0."
+                cur == "-" -> cur = "-0."
+                !cur.contains('.') -> cur += "."
+            }
+            digit -> {
+                if (cur.isEmpty() && tokens.isNotEmpty() && tokens[tokens.size - 1] == ")") tokens.add("×")
+                cur = when (cur) { "0" -> k; "-0" -> "-$k"; else -> cur + k }
+            }
+            k == "(" -> {
+                commit()
+                if (tokens.isNotEmpty() && isValue(tokens[tokens.size - 1])) tokens.add("×")
+                tokens.add("(")
+            }
+            k == ")" -> {
+                commit()
+                val open = tokens.count { it == "(" } - tokens.count { it == ")" }
+                if (open > 0 && tokens.isNotEmpty() && isValue(tokens[tokens.size - 1])) tokens.add(")")
+            }
+            isOp(k) -> {
+                if (cur == "-") cur = ""
+                commit()
+                val last = tokens.lastOrNull()
+                when {
+                    last == null || last == "(" -> if (k == "−") cur = "-"   // a leading minus belongs to the number
+                    isOp(last) -> tokens[tokens.size - 1] = k                // the newest operator replaces the last one
+                    else -> tokens.add(k)
+                }
+            }
+            k == "=" -> {
+                commit()
+                val list = tokens.toList()
+                if (complete(list)) {
+                    try {
+                        val v = Calc.eval(list)
+                        lastExpr = list.joinToString(" ") + " ="
+                        lastResult = Calc.format(v)
+                        answered = true
+                        tokens.clear(); cur = ""
+                    } catch (e: Exception) {
+                        error = e.message ?: "Error"; tokens.clear(); cur = ""
+                    }
+                }
+            }
+        }
+    }
+    fun key(label: String): TextView {
+        val fn = label == "C" || label == "±" || label == "%" || label == "⌫" || label == "(" || label == ")"
+        return tv(label, 22f, if (fn && !isOp(label)) Color.BLACK else Color.WHITE).apply {
+            gravity = Gravity.CENTER
+            background = round(when { isOp(label) || label == "=" -> Theme.accent; fn -> 0xFFA5A5A5.toInt(); else -> 0xFF333333.toInt() }, 20)
+            setOnClickListener { UISounds.play("tap"); press(label); render() }
+        }
+    }
+    val grid = listOf(
+        listOf("C", "±", "%", "÷"),
+        listOf("7", "8", "9", "×"),
+        listOf("4", "5", "6", "−"),
+        listOf("1", "2", "3", "+"),
+        listOf("(", "0", ".", ")"),
+    )
+    for (r in grid) {
+        root.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            for (k in r) addView(key(k), LinearLayout.LayoutParams(0, dpi(60), 1f).apply { setMargins(dpi(4), dpi(4), dpi(4), dpi(4)) })
+        }, LinearLayout.LayoutParams(-1, -2))
+    }
+    root.addView(LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        addView(key("⌫"), LinearLayout.LayoutParams(0, dpi(60), 1f).apply { setMargins(dpi(4), dpi(4), dpi(4), dpi(4)) })
+        addView(key("="), LinearLayout.LayoutParams(0, dpi(60), 3f).apply { setMargins(dpi(4), dpi(4), dpi(4), dpi(4)) })
+    }, LinearLayout.LayoutParams(-1, -2))
+    render()
+    return root
+}
+
+// ------------------------------------------------------------------ UI sounds (UI 5.0)
+
+/** Short system-style sounds, synthesised at start-up. Off by default; Settings > Sound turns them on. */
+object UISounds {
+    @Volatile var enabled = false
+    private const val RATE = 22050
+    private val tracks = HashMap<String, android.media.AudioTrack>()
+    private var app: Context? = null
+
+    /** A sine tone whose pitch glides from [f0] to [f1], with a quick attack and an exponential decay. */
+    private fun tone(ms: Int, f0: Double, f1: Double, decay: Double): ShortArray {
+        val n = RATE * ms / 1000
+        val out = ShortArray(n)
+        var phase = 0.0
+        for (i in 0 until n) {
+            val f = f0 + (f1 - f0) * i / n
+            phase += 2 * Math.PI * f / RATE
+            val env = Math.exp(-decay * i / RATE) * minOf(1.0, i / 90.0)
+            out[i] = (Math.sin(phase) * env * 0.3 * Short.MAX_VALUE).toInt().toShort()
+        }
+        return out
+    }
+
+    private fun make(samples: ShortArray): android.media.AudioTrack {
+        val t = android.media.AudioTrack(android.media.AudioManager.STREAM_SYSTEM, RATE, android.media.AudioFormat.CHANNEL_OUT_MONO,
+            android.media.AudioFormat.ENCODING_PCM_16BIT, samples.size * 2, android.media.AudioTrack.MODE_STATIC)
+        t.write(samples, 0, samples.size)
+        return t
+    }
+
+    fun init(ctx: Context) {
+        app = ctx.applicationContext
+        if (tracks.isNotEmpty()) return
+        try {
+            tracks["tap"] = make(tone(22, 1500.0, 1500.0, 180.0))
+            tracks["open"] = make(tone(140, 620.0, 980.0, 22.0))
+            tracks["toggle"] = make(tone(30, 1100.0, 1100.0, 120.0))
+        } catch (e: Exception) { tracks.clear() }
+    }
+
+    fun play(name: String) {
+        if (!enabled) return
+        val c = app ?: return
+        val am = c.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+        if (am.ringerMode != android.media.AudioManager.RINGER_MODE_NORMAL) return
+        val t = tracks[name] ?: return
+        try { t.stop(); t.setPlaybackHeadPosition(0); t.play() } catch (e: Exception) { }
+    }
 }

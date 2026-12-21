@@ -192,6 +192,11 @@ class MainActivity : Activity() {
     } catch (e: Throwable) { null }
 
     @Deprecated("Deprecated in Java")
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        AppAccess.onResult?.invoke()
+    }
+
     override fun onActivityResult(rc: Int, res: Int, data: Intent?) {
         super.onActivityResult(rc, res, data)
         val uri = data?.data
@@ -225,6 +230,7 @@ class MainActivity : Activity() {
         iconSize = if (tablet) 56 else 46
         Theme.dark = prefs.getBoolean("dark", false); Theme.accent = prefs.getInt("accent", Theme.accent); Theme.reduce = prefs.getBoolean("reduce", false); Theme.glassAmt = prefs.getFloat("glass", 1f); Theme.glassWin = prefs.getBoolean("glasswin", false); Theme.mt = prefs.getInt("mt", 0); Theme.extWin = prefs.getBoolean("extwin", false); Theme.dimWp = prefs.getBoolean("dimwp", true); Notifs.dnd = prefs.getBoolean("dnd", false)
         Theme.iconShape = prefs.getInt("iconShape", 0)
+        UISounds.init(this); UISounds.enabled = prefs.getBoolean("uisounds", false)
         iconSize = prefs.getInt("dock", iconSize)
         window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
         if (prefs.getBoolean("keepon", false)) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -390,7 +396,7 @@ class MainActivity : Activity() {
     private fun tile(name: String?, icon: Drawable?, size: Int, click: () -> Unit, hold: (() -> Unit)?): View {
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(6), dp(4), dp(6), dp(4)); setOnClickListener { bounce(this); click() }
+            setPadding(dp(6), dp(4), dp(6), dp(4)); setOnClickListener { UISounds.play("tap"); bounce(this); click() }
             if (hold != null) setOnLongClickListener { hold(); true }
         }
         col.addView(ImageView(this).apply { setImageDrawable(icon) }, LinearLayout.LayoutParams(dp(size), dp(size)))
