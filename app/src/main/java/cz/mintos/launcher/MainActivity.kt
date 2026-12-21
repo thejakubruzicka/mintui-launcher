@@ -28,7 +28,7 @@ import java.io.File
 
 val PALETTES = listOf(
     "UI 5 alpha" to (0xFF0B5C52.toInt() to 0xFF10A58A.toInt()),
-    "Ještěd" to (0xFF54A0EC.toInt() to 0xFF1E7670.toInt()),
+    "Vltava" to (0xFF54A0EC.toInt() to 0xFF1E7670.toInt()),
     "Mint Waves" to (0xFF7EB4F2.toInt() to 0xFF3FB8A0.toInt()),
     "Aurora" to (0xFF081428.toInt() to 0xFF16A085.toInt()),
     "Mint Dunes" to (0xFFE9806A.toInt() to 0xFF2E8B78.toInt()),
@@ -133,6 +133,10 @@ class MainActivity : Activity() {
     private lateinit var island: LinearLayout
     private lateinit var islandIcon: ImageView
     private lateinit var islandText: TextView
+    private lateinit var islandMeter: MeterBar
+    private lateinit var islandCard: LinearLayout
+    private lateinit var islandScrim: FrameLayout
+    private var islandTransient: NotifEntry? = null
     private lateinit var hudText: TextView
     private lateinit var hudBar: ProgressBar
     private lateinit var lock: FrameLayout
@@ -221,7 +225,7 @@ class MainActivity : Activity() {
         wpIndex = n
         val pal = PALETTES[if (n >= PALETTES.size) 0 else n]
         wave.c1 = pal.second.first; wave.c2 = pal.second.second
-        wave.img = when (n) { 0 -> loadWp(R.drawable.wp_alpha); 1 -> loadWp(R.drawable.wp_j_day); 2 -> loadWp(if (Theme.dark) R.drawable.wp_dark else R.drawable.wp_light); 99 -> loadCustom(); else -> null }
+        wave.img = when (n) { 0 -> loadWp(R.drawable.wp_alpha); 1 -> loadWp(R.drawable.wp_vltava); 2 -> loadWp(if (Theme.dark) R.drawable.wp_dark else R.drawable.wp_light); 99 -> loadCustom(); else -> null }
         wave.dim = if (Theme.dark && Theme.dimWp) 0.32f else 0f
         wave.rebuildBlur(); wave.invalidate(); GlassHost.refresh(); if (::backdrop.isInitialized) backdrop.schedule(0)
         wpChip.text = "Wallpaper: " + pal.first
@@ -307,13 +311,18 @@ class MainActivity : Activity() {
         val rightPill = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), dp(6), dp(14), dp(6)); glass(18, 0x66000000); setOnClickListener { toggleCc() } }
         rightPill.addView(battery); rightPill.addView(batView, LinearLayout.LayoutParams(dp(28), dp(14)).apply { marginStart = dp(6) })
         bar.addView(FrameLayout(this).apply { addView(leftPill, FrameLayout.LayoutParams(-2, -2, Gravity.START or Gravity.CENTER_VERTICAL)) }, LinearLayout.LayoutParams(0, -1, 1f))
-        island = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(6), dp(16), dp(6)); glass(18, 0xDD000000.toInt()); visibility = View.GONE; setOnClickListener { toggleNc() } }
+        island = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), dp(6), dp(16), dp(6)); glass(18, 0xDD000000.toInt()); visibility = View.GONE; setOnClickListener { islandTapped() } }
+        val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         islandIcon = ImageView(this).apply { setImageResource(R.drawable.logo_ui5) }
         islandText = label("", 13f, true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; maxWidth = dp(300) }
-        island.addView(islandIcon, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(8) }); island.addView(islandText)
+        row.addView(islandIcon, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(8) }); row.addView(islandText)
         islandBars = MusicBars(this).apply { set(false); visibility = View.GONE }
-        island.addView(islandBars, 0, LinearLayout.LayoutParams(dp(20), dp(16)).apply { marginEnd = dp(8) })
+        row.addView(islandBars, 0, LinearLayout.LayoutParams(dp(20), dp(16)).apply { marginEnd = dp(8) })
+        island.addView(row)
+        islandMeter = MeterBar(this).apply { visibility = View.GONE }
+        island.addView(islandMeter, LinearLayout.LayoutParams(-1, dp(3)).apply { topMargin = dp(5) })
         bar.addView(island, LinearLayout.LayoutParams(-2, -2))
+        whiteText(island)
         bar.addView(FrameLayout(this).apply { addView(rightPill, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL)) }, LinearLayout.LayoutParams(0, -1, 1f))
         topBar = bar
         root.addView(bar, FrameLayout.LayoutParams(-1, dp(40), Gravity.TOP).apply { topMargin = dp(8) })
@@ -323,6 +332,10 @@ class MainActivity : Activity() {
         musicPill = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(6), dp(14), dp(6)); glass(18, 0xDD000000.toInt()); visibility = View.GONE; setOnClickListener { suite.launch("Music") } }
         musicPill.addView(musicPillBars, LinearLayout.LayoutParams(dp(18), dp(14)).apply { marginEnd = dp(8) }); musicPill.addView(musicPillText)
         root.addView(musicPill, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(10) })
+        islandScrim = FrameLayout(this).apply { visibility = View.GONE; isClickable = true; setOnClickListener { hideIslandCard() } }
+        root.addView(islandScrim, FrameLayout.LayoutParams(-1, -1))
+        islandCard = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; setPadding(dp(14), dp(12), dp(14), dp(12)); glass(22, 0xDD101820.toInt()) }
+        root.addView(islandCard, FrameLayout.LayoutParams(dp(340), -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(56) })
 
         // Dock
         dock = LinearLayout(this).apply { gravity = Gravity.CENTER }
@@ -378,10 +391,10 @@ class MainActivity : Activity() {
         root.addView(View(this).apply { background = rounded(0xCCFFFFFF.toInt(), 3) }, FrameLayout.LayoutParams(dp(130), dp(5), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(8) })
         root.addView(pad)
         setContentView(root)
-        Notifs.listener = { e -> showBanner(e); showIsland(e.app, if (e.title.isNotEmpty()) e.title else e.message) }
+        Notifs.listener = { e -> showBanner(e); showIsland(e) }
         Notifs.onChanged = { if (nc.visibility == View.VISIBLE) fillNotif(this, nc, suite.latestNote()) }
         ensureNotificationListener()
-        Notifs.onLive = { text -> runOnUiThread { showLive(text) } }
+        Notifs.onLive = { _ -> runOnUiThread { renderIsland() } }
         MusicPlayer.listen { updateMusic(); MediaNotify.update(applicationContext) }
         if (!prefs.getBoolean("setup", false)) showSetup(this, root, prefs, suite)
         spotIn = EditText(this).apply { hint = "Spotlight Search"; setHintTextColor(0x99FFFFFF.toInt()); setTextColor(Color.WHITE); textSize = 20f; isSingleLine = true; typeface = Theme.reg
@@ -530,14 +543,113 @@ class MainActivity : Activity() {
 
     private val hideBanner = Runnable { banner.fadeOut() }
     // Dynamic-Island-style pill: shows a new notification for a few seconds, then folds away.
-    private val islandHide = Runnable { island.animate().alpha(0f).setDuration(250).withEndAction { island.visibility = View.GONE; island.alpha = 1f }.start() }
-    private fun showIsland(t: String, m: String) {
-        islandText.text = if (m.isBlank()) t else "$t  ·  $m"
-        island.removeCallbacks(islandHide)
-        island.visibility = View.VISIBLE; island.alpha = 0f
-        island.animate().alpha(1f).setDuration(200).start()
-        island.postDelayed(islandHide, 4500)
+    // ---- The island: a new notification for a few seconds, else the newest live activity (the music, a download, a timer)
+    private val islandFold = Runnable { islandTransient = null; renderIsland() }
+    private val islandTick = Runnable { renderIsland() }
+
+    /** A new notification shows in the island for a few seconds. Tapping the island then opens its card with Open and Dismiss. */
+    private fun showIsland(e: NotifEntry) {
+        islandTransient = e
+        renderIsland()
+        island.removeCallbacks(islandFold)
+        island.postDelayed(islandFold, 4500)
     }
+
+    /** The island shows the new notification if one is up, else the newest live activity, and folds away when there is none. */
+    private fun renderIsland() {
+        if (!::island.isInitialized || !::islandCard.isInitialized || !::islandScrim.isInitialized || !::islandMeter.isInitialized) return
+        val t = islandTransient
+        val live = if (t == null) Notifs.live.values.lastOrNull() else null
+        if (t != null) {
+            islandText.text = (if (t.title.isNotEmpty()) t.title else t.app) + (if (t.message.isNotEmpty()) "  ·  ${t.message}" else "")
+            islandBars.set(false)
+            islandBars.visibility = View.GONE
+            islandIcon.visibility = View.VISIBLE
+            islandMeter.visibility = View.GONE
+        } else if (live != null) {
+            val playingNow = live.music && MusicPlayer.playing
+            islandText.text = if (live.text.isNotEmpty()) "${live.title}  ·  ${live.text}" else live.title
+            islandBars.set(playingNow)
+            islandBars.visibility = if (playingNow) View.VISIBLE else View.GONE
+            islandIcon.visibility = if (playingNow) View.GONE else View.VISIBLE
+            val p = if (live.music) musicProgress() else live.progress
+            islandMeter.fraction = p.coerceAtLeast(0f)
+            islandMeter.visibility = if (p >= 0f) View.VISIBLE else View.GONE
+        }
+        island.removeCallbacks(islandTick)
+        if (t == null && live == null) {
+            hideIslandCard()
+            if (island.visibility == View.VISIBLE) island.animate().alpha(0f).setDuration(250).withEndAction { island.visibility = View.GONE; island.alpha = 1f }.start()
+            return
+        }
+        island.animate().cancel()
+        if (island.visibility != View.VISIBLE) { island.visibility = View.VISIBLE; island.alpha = 0f }
+        if (island.alpha < 1f) island.animate().alpha(1f).setDuration(200).start()
+        if (live?.music == true && MusicPlayer.playing) island.postDelayed(islandTick, 1000)
+        if (islandCard.visibility == View.VISIBLE) renderIslandCard(t, live)
+    }
+
+    /** The song's progress, from 0 to 1, or -1 when nothing plays. */
+    private fun musicProgress(): Float {
+        val d = MusicPlayer.duration()
+        return if (d > 0) (MusicPlayer.positionMs.toFloat() / d).coerceIn(0f, 1f) else -1f
+    }
+
+    private fun clockText(ms: Int) = "%d:%02d".format(ms / 60000, (ms / 1000) % 60)
+
+    /** Tapping the island opens its card. With nothing up, the island opens the notification centre, as before. */
+    private fun islandTapped() {
+        if (islandTransient == null && Notifs.live.isEmpty()) { toggleNc(); return }
+        if (islandCard.visibility == View.VISIBLE) { hideIslandCard(); return }
+        val t = islandTransient
+        renderIslandCard(t, if (t == null) Notifs.live.values.lastOrNull() else null)
+        islandScrim.visibility = View.VISIBLE
+        islandCard.fadeIn()
+    }
+
+    private fun hideIslandCard() {
+        islandScrim.visibility = View.GONE
+        if (islandCard.visibility == View.VISIBLE) islandCard.fadeOut()
+    }
+
+    /** The card for what the island shows: the music controls, Open and Dismiss for a notification, or Open for an activity. */
+    private fun renderIslandCard(t: NotifEntry?, live: LiveInfo?) {
+        islandCard.removeAllViews()
+        if (t == null && live == null) return
+        val music = live?.music == true
+        val app = t?.app ?: live?.app.orEmpty()
+        val title = if (t != null) (if (t.title.isNotEmpty()) t.title else t.app) else live?.title.orEmpty()
+        val text = if (t != null) t.message else live?.text.orEmpty()
+        islandCard.addView(label(app.uppercase(), 10f).apply { alpha = 0.7f })
+        islandCard.addView(label(title, 15f, true).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
+        if (text.isNotEmpty()) islandCard.addView(label(text, 12f).apply { alpha = 0.85f; maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
+        val p = if (music) musicProgress() else (live?.progress ?: -1f)
+        if (p >= 0f) {
+            islandCard.addView(MeterBar(this).apply { fraction = p }, LinearLayout.LayoutParams(-1, dp(4)).apply { topMargin = dp(10) })
+            if (music) islandCard.addView(label(clockText(MusicPlayer.positionMs) + "  /  " + clockText(MusicPlayer.duration()), 10f).apply { alpha = 0.7f; setPadding(0, dp(4), 0, 0) })
+        }
+        val row = LinearLayout(this).apply { gravity = Gravity.CENTER; setPadding(0, dp(12), 0, 0) }
+        if (music) {
+            row.addView(chip("Previous") { MusicPlayer.previous(this) })
+            row.addView(chip(if (MusicPlayer.playing) "Pause" else "Play") { MusicPlayer.toggle(this) })
+            row.addView(chip("Next") { MusicPlayer.next(this) })
+        } else if (t != null) {
+            row.addView(chip("Open") { openNotif(t); hideIslandCard() })
+            row.addView(chip("Dismiss") { Notifs.dismiss(t); islandTransient = null; hideIslandCard(); renderIsland() })
+        } else if (live?.open != null) {
+            val open = live.open
+            row.addView(chip("Open") { try { open?.send() } catch (e: Exception) { }; hideIslandCard() })
+        }
+        if (row.childCount > 0) islandCard.addView(row)
+        whiteText(islandCard)
+    }
+
+    /** The island and its card are dark glass, so their text is white whatever the wallpaper's palette. */
+    private fun whiteText(v: View) {
+        if (v is TextView) v.setTextColor(android.graphics.Color.WHITE)
+        if (v is ViewGroup) for (i in 0 until v.childCount) whiteText(v.getChildAt(i))
+    }
+
 
     /** Asks the system to connect the notification listener when access is granted but it is not running, e.g. after a restart. */
     private fun ensureNotificationListener() {
@@ -569,10 +681,7 @@ class MainActivity : Activity() {
         }
         val t = MusicPlayer.current
         val playing = MusicPlayer.playing
-        if (t != null && playing) Notifs.setLive("music", "${t.title}  ·  ${t.artist}") else Notifs.clearLive("music")
-        islandBars.set(playing)
-        islandBars.visibility = if (playing) View.VISIBLE else View.GONE
-        islandIcon.visibility = if (playing) View.GONE else View.VISIBLE
+        if (t != null && playing) Notifs.setLive("music", LiveInfo("Music", t.title, t.artist, musicProgress(), null, music = true)) else Notifs.clearLive("music")
         musicPillBars.set(playing)
         musicPillText.text = t?.title ?: ""
         val showPill = playing && dockHidden
@@ -593,13 +702,6 @@ class MainActivity : Activity() {
         wp.fadeIn()
     }
 
-    /** Ongoing notifications keep the island open with their newest text, and it folds away when none are left. */
-    private fun showLive(text: String?) {
-        if (text == null) { islandHide.run(); return }
-        island.removeCallbacks(islandHide)
-        islandText.text = text
-        island.visibility = View.VISIBLE; island.alpha = 1f
-    }
 
     private fun toggleNc() {
         cc.fadeOut(); wp.fadeOut()

@@ -23,18 +23,22 @@ class NotifService : NotificationListenerService() {
         pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
     } catch (e: Exception) { pkg }
 
-    /** Title and text of an ongoing notification, for the island. */
-    private fun liveText(sbn: StatusBarNotification): String? {
-        val ex = sbn.notification.extras
+    /** An ongoing notification for the island: its title and text, its progress when the app reports one, and how to open it. */
+    private fun liveInfo(sbn: StatusBarNotification): LiveInfo? {
+        val n = sbn.notification
+        val ex = n.extras
         val title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: return null
-        val text = ex.getCharSequence(Notification.EXTRA_TEXT)?.toString() ?: ""
-        val app = appName(sbn.packageName)
-        return if (text.isNotEmpty()) "$app · $title — $text" else "$app · $title"
+        val text = ex.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+        val max = ex.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
+        val now = ex.getInt(Notification.EXTRA_PROGRESS, 0)
+        val indeterminate = ex.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
+        val progress = if (max > 0 && !indeterminate) (now.toFloat() / max).coerceIn(0f, 1f) else -1f
+        return LiveInfo(appName(sbn.packageName), title, text, progress, n.contentIntent)
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (sbn.packageName == packageName) return
-        if (sbn.isOngoing) { liveText(sbn)?.let { Notifs.setLive(sbn.key, it) }; return }
+        if (sbn.isOngoing) { liveInfo(sbn)?.let { Notifs.setLive(sbn.key, it) }; return }
         val n = sbn.notification
         if ((n.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
         val ex = n.extras

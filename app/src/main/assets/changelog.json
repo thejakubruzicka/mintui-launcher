@@ -1,5 +1,17 @@
 [
   {
+    "versionCode": 16,
+    "versionName": "5.0 beta 1",
+    "date": "2026-12-21",
+    "notes": [
+      "Beta 1: the first beta for testing. Replies and live notifications still need a test on a device",
+      "The island: tap it for a card with the music controls, or Open and Dismiss for a notification",
+      "The island shows progress for the song, downloads and timers, and a new notification for a few seconds",
+      "Wallpaper: Vltava, a river landscape, replaces the old tower wallpaper. The UI 5 waves wallpaper stays the default",
+      "Codename: Vltava"
+    ]
+  },
+  {
     "versionCode": 15,
     "versionName": "5.0 alpha 3",
     "date": "2026-12-21",
@@ -83,7 +95,7 @@
     "versionName": "4.2",
     "date": "",
     "notes": [
-      "Ještěd release. Changes before this version were not recorded in the changelog."
+      "Vltava release. Changes before this version were not recorded in the changelog."
     ]
   }
 ]

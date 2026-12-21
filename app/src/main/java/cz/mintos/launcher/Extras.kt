@@ -39,6 +39,16 @@ class NotifEntry(
     val open: android.app.PendingIntent? = null,
 )
 
+/** An ongoing activity for the island: the music or an ongoing notification. [progress] is 0 to 1, or -1 for none. */
+class LiveInfo(
+    val app: String,
+    val title: String,
+    val text: String,
+    val progress: Float = -1f,
+    val open: android.app.PendingIntent? = null,
+    val music: Boolean = false,
+)
+
 object Notifs {
     val items = ArrayList<NotifEntry>()
     var dnd = false
@@ -48,10 +58,10 @@ object Notifs {
     var listener: ((NotifEntry) -> Unit)? = null
     /** Called whenever the list changes, so an open shade can redraw. */
     var onChanged: (() -> Unit)? = null
-    /** Ongoing notifications (music, timers, navigation) by key. The island shows the newest one while any are left. */
-    val live = LinkedHashMap<String, String>()
-    var onLive: ((String?) -> Unit)? = null
-    fun setLive(key: String, text: String) { live[key] = text; onLive?.invoke(text) }
+    /** Ongoing activities (the music, downloads, timers) by key. The island shows the newest one while any are left. */
+    val live = LinkedHashMap<String, LiveInfo>()
+    var onLive: ((LiveInfo?) -> Unit)? = null
+    fun setLive(key: String, info: LiveInfo) { live[key] = info; onLive?.invoke(info) }
     fun clearLive(key: String) { if (live.remove(key) != null) onLive?.invoke(live.values.lastOrNull()) }
     fun post(t: String, m: String) = add(NotifEntry(t, m, null, null))
     fun add(e: NotifEntry) {

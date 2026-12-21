@@ -248,7 +248,7 @@ class Suite(private val ctx: Context, private val layer: FrameLayout, private va
 
     private fun thumb(i: Int): Drawable? {
         val o = BitmapFactory.Options().apply { inSampleSize = 6 }
-        val res = when (i) { 0 -> R.drawable.wp_alpha; 1 -> R.drawable.wp_j_day; else -> R.drawable.wp_light }
+        val res = when (i) { 0 -> R.drawable.wp_alpha; 1 -> R.drawable.wp_vltava; else -> R.drawable.wp_light }
         return android.graphics.drawable.BitmapDrawable(ctx.resources, BitmapFactory.decodeResource(ctx.resources, res, o))
     }
     private fun note(col: LinearLayout, t: String) { col.addView(ctx.tv(t, 14f).apply { setPadding(0, ctx.dpi(12), 0, 0) }) }

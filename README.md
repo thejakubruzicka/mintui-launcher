@@ -1,4 +1,4 @@
-# mintUI for Android 4.4 "Ještěd"
+# mintUI for Android 4.4 "Vltava"
 
 A tablet launcher in the style of iPadOS. Built for Android 14 (SDK 34), runs on Android 5+.
 

@@ -64,3 +64,17 @@ class MusicBars(c: Context, var color: Int = Theme.accent) : View(c) {
         }
     }
 }
+
+/** A thin progress bar: [fraction] is 0 to 1. */
+class MeterBar(c: Context) : View(c) {
+    var fraction = 0f
+        set(v) { field = v.coerceIn(0f, 1f); invalidate() }
+    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x33FFFFFF }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun onDraw(c: Canvas) {
+        val r = height / 2f
+        c.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), r, r, track)
+        fill.color = Theme.accent
+        c.drawRoundRect(0f, 0f, width * fraction, height.toFloat(), r, r, fill)
+    }
+}
