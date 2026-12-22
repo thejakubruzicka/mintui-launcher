@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <application
+        android:label="mintUI Keyboard"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:allowBackup="true">
+
+        <meta-data android:name="com.mintui.ecosystem" android:value="keyboard"/>
+
+        <activity
+            android:name=".SettingsActivity"
+            android:label="mintUI Keyboard"
+            android:theme="@android:style/Theme.DeviceDefault.DayNight"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <!-- mintUI ecosystem: other mintUI apps open the keyboard settings with this action -->
+            <intent-filter>
+                <action android:name="com.mintui.action.OPEN_KEYBOARD_SETTINGS"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="com.mintui.category.ECOSYSTEM"/>
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".KeyboardService"
+            android:label="mintUI Keyboard"
+            android:permission="android.permission.BIND_INPUT_METHOD"
+            android:exported="true">
+            <intent-filter><action android:name="android.view.InputMethod"/></intent-filter>
+            <meta-data android:name="android.view.im" android:resource="@xml/method"/>
+        </service>
+    </application>
+</manifest>
